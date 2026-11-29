@@ -17,7 +17,7 @@ resource "aws_instance" "jenkins" {
   }
 }
 
-### Jenkins SG ######
+### Jenkins Security Group ######
 resource "aws_security_group" "jenkins-sg" {
   region = var.region
   name = "jenkins"
@@ -28,6 +28,7 @@ resource "aws_security_group" "jenkins-sg" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "jenkins-egress-allowed" {
+  # Let all outgoing traffic
   region            = var.region
   security_group_id = aws_security_group.jenkins-sg.id
   cidr_ipv4         = "0.0.0.0/0"
@@ -38,6 +39,7 @@ resource "aws_vpc_security_group_egress_rule" "jenkins-egress-allowed" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "jenkins-web-for-myip-ipv4" {
+  # Allow access to Jenkins Web interface from Terraform runner IP
   region            = var.region
   security_group_id = aws_security_group.jenkins-sg.id
   cidr_ipv4         = "${local.my_ip}/32"
@@ -51,6 +53,7 @@ resource "aws_vpc_security_group_ingress_rule" "jenkins-web-for-myip-ipv4" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "jenkins-ssh-for-myip-ipv4" {
+  # Allow SSH to Jenkins from Terraform runner IP
   region            = var.region
   security_group_id = aws_security_group.jenkins-sg.id
   cidr_ipv4         = "${local.my_ip}/32"
@@ -63,8 +66,8 @@ resource "aws_vpc_security_group_ingress_rule" "jenkins-ssh-for-myip-ipv4" {
   }
 }
 
-
 resource "aws_vpc_security_group_ingress_rule" "jenkins-webhook-allow-ipv4" {
+  # GitHub Webhook trigger servers with IPv4 access allowance
   region            = var.region
   security_group_id = aws_security_group.jenkins-sg.id
   for_each = local.ipv4_hooks
@@ -72,23 +75,24 @@ resource "aws_vpc_security_group_ingress_rule" "jenkins-webhook-allow-ipv4" {
   from_port         = 8080
   to_port           = 8080
   ip_protocol       = "tcp"
-  description       = "github-webhook access of ${each.value} v4"
+  description       = "github-webhook access access for ${each.value} (IPv4) to Jenkins "
   tags = {
-    Name = "GitHub-WHv4-${each.value}"
+    Name = "GitHub-webhook-server-IPv4-${each.value}"
   }
 }
 
 resource "aws_vpc_security_group_ingress_rule" "jenkins-webhook-allow-ipv6" {
+  # GitHub Webhook trigger servers with IPv6 access allowance
   region            = var.region
   security_group_id = aws_security_group.jenkins-sg.id
   for_each = local.ipv6_hooks
-  cidr_ipv6         = each.value
+  cidr_ipv6         = "${each.value}"
   from_port         = 8080
   to_port           = 8080
   ip_protocol       = "tcp"
-  description       = "github-webhook access of ${each.value} v6"
+  description       = "github-webhook access access for ${each.value} (IPv6) to Jenkins "
   tags = {
-    Name = "GitHub-WHv6-${each.value}"
+    Name = "GitHub-webhook-IPv6-${each.value}"
   }
 }
 

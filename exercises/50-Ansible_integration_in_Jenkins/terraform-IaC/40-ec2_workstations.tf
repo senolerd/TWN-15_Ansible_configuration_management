@@ -5,7 +5,7 @@ resource "aws_instance" "worker-node" {
   ami                    = data.aws_ami.ubuntu.id
   key_name               = var.keypair_name
   instance_type          = var.instance_type
-  subnet_id              = [for subnet in local.public_subnets : subnet.id][3]
+  subnet_id              = [for subnet in local.public_subnets : subnet.id][1]
   vpc_security_group_ids = [aws_security_group.workstations-sg.id]
   region                 = var.region
   tags = {

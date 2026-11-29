@@ -2,16 +2,14 @@ def utils
 pipeline {
     agent any 
     environment{
-        PROJECT_DIR = "50-Ansible_integration_in_Jenkins"
-    }
+        ANSIBLE_USER = "ubuntu"
+     }
     stages {
         stage('__init__') {
             steps {
                 script {
-                    utils = load "${env.PROJECT_DIR}/utils.groovy"
-                    // utils.getAnsibleServerIp()
+                    utils = load "utils.groovy"
                     env.ANSIBLE_SERVER = utils.getAnsibleServerIp()
-                    echo ANSIBLE_SERVER
                 }
             }
         }
@@ -25,6 +23,7 @@ pipeline {
         }
 
         stage('Running playbook for Workstations') {
+            // Running a playbook on Ansible Controller to configure Workstations
             steps{
                 script{
                     utils.runAnsiblePlaybook()

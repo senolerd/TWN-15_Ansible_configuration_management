@@ -14,7 +14,7 @@ The project is split into two layers, on purpose:
 
 | Layer | Tool | Responsibility |
 |---|---|---|
-| **Underlay** | Terraform (`_terraform-IaC/`, optional) | One-shot provisioning of the VPC, the 3 EC2 roles, security groups, and initial software bootstrap. Not part of the graded assignment — it just saves me from clicking through the AWS console every time I want a clean environment. |
+| **Underlay** | Terraform (`terraform-IaC/`, optional) | One-shot provisioning of the VPC, the 3 EC2 roles, security groups, and initial software bootstrap. Not part of the graded assignment — it just saves me from clicking through the AWS console every time I want a clean environment. |
 | **Overlay** | Jenkins + Ansible (`Jenkinsfile`, `utils.groovy`, `ansible/`) | The actual assignment: a running Jenkins instance picks up this repo, ships an Ansible playbook to the Control Node, and has *it* configure the workstation fleet. |
 
 Because the two layers are decoupled, the overlay pipeline works the same way whether the three servers were hand-built following §3 below, or spun up in one `terraform apply`.
@@ -79,9 +79,9 @@ Every SG-to-SG rule above is expressed as `referenced_security_group_id`, not as
 │   ├── ansible.cfg                  #   points at the dynamic inventory + the shipped private key
 │   ├── dyn-hosts.aws_ec2.yaml       #   amazon.aws.aws_ec2 dynamic inventory, grouped by AnsibleGroup tag
 │   └── deploy-on-workstations.yaml  #   the graded playbook: waits for SSH, installs Podman
-└── _terraform-IaC/                  # optional underlay, not graded
+└── terraform-IaC/                   # optional underlay, not graded
     ├── 10-infra.tf                  #   VPC, subnets (4 AZs), IGW/route table, GitHub-IP/my-IP lookups
-    ├── 20-ec2_jenkins.tf            #   Jenkins EC2 + SG (my IP + GitHub webhook ranges)
+    ├── 20-ec2_jenkins_server.tf     #   Jenkins EC2 + SG (my IP + GitHub webhook ranges)
     ├── 30-ec2_ansible_controller.tf #   Ansible EC2 + SG (SSH only from Jenkins SG)
     ├── 40-ec2_workstations.tf       #   2x workstation EC2 + SG (SSH only from Ansible SG)
     ├── providers.tf / variables.tf / terraform.tfvars / output.tf
@@ -126,7 +126,7 @@ All three roles share the `devops-key` EC2 key pair under the `ubuntu` user.
 
 ## 5. Optional Terraform underlay
 
-`_terraform-IaC/` is a convenience layer I built to avoid manually re-creating the above every time — **it is not part of the assignment**.
+`terraform-IaC/` is a convenience layer I built to avoid manually re-creating the above every time — **it is not part of the assignment**.
 
 What it does:
 1. Creates a VPC with 4 AZs × {public, private} subnets, an IGW, and a public route table.
@@ -138,7 +138,7 @@ What it does:
 5. Outputs the Jenkins URL (`http://<public-dns>:8080`).
 
 ```bash
-cd _terraform-IaC
+cd terraform-IaC
 export AWS_ACCESS_KEY_ID=AKIA...
 export AWS_SECRET_ACCESS_KEY=...
 terraform init

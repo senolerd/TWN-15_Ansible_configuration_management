@@ -13,7 +13,7 @@ resource "aws_default_route_table" "name" {
   region                 = var.region
   default_route_table_id = aws_vpc.project_vpc.default_route_table_id
   tags = {
-    "Name"      = "${var.environment}-${var.project_name}-default"
+    "Name"      = "${var.environment}-${var.project_name}-default-RTB"
     "managedBy" = "terraform"
     "env"       = var.environment
   }
@@ -22,6 +22,7 @@ resource "aws_default_route_table" "name" {
 resource "aws_subnet" "project_subnets" {
   vpc_id                  = aws_vpc.project_vpc.id
   region                  = var.region
+
   for_each                = var.subnets
   cidr_block              = each.value.cidr
   availability_zone       = each.value.az
@@ -37,7 +38,7 @@ resource "aws_subnet" "project_subnets" {
 }
 
 #### IGW
-resource "aws_internet_gateway" "IGV" {
+resource "aws_internet_gateway" "IGW" {
   region = var.region
   vpc_id = aws_vpc.project_vpc.id
   tags = {
@@ -48,15 +49,15 @@ resource "aws_internet_gateway" "IGV" {
   }
 }
 
-resource "aws_route_table" "IGW-RT" {
+resource "aws_route_table" "public-RTB" {
   region = var.region
   vpc_id = aws_vpc.project_vpc.id
   route {
     cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.IGV.id
+    gateway_id = aws_internet_gateway.IGW.id
   }
   tags = {
-    "Name"      = "${var.environment}-${var.project_name}-IGW_RT"
+    "Name"      = "${var.environment}-${var.project_name}-public-RTB"
     "managedBy" = "terraform"
     "env"       = var.environment
     "project"   = "${var.project_name}"
@@ -67,7 +68,7 @@ resource "aws_route_table_association" "igw_rt_associate_with_pub_subnets" {
   region         = var.region
   for_each       = local.public_subnets
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.IGW-RT.id
+  route_table_id = aws_route_table.public-RTB.id
 }
 
 locals {

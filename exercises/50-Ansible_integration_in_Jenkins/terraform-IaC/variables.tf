@@ -4,7 +4,6 @@ variable "instance_type" { type = string }
 variable "keypair_name" { type = string } # on aws
 variable "domain_name" { type = string }
 
-# VPC settings
 variable "region" { type = string }
 variable "vpc_cidr" { type = string }
 variable "subnets" {
