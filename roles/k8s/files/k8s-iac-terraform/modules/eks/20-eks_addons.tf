@@ -3,8 +3,8 @@
 # - Amazon VPC CNI (role needed)
 # - kube-proxy 
 # - CoreDNS 
-
 # - External DNS (role needed)
+
 # - Node monitoring agent
 # - Metrics Server
 

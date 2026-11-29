@@ -101,7 +101,7 @@ resource "aws_eks_addon" "coredns" {
 
 # Route53 Permissions Policy
 resource "aws_iam_policy" "external-dns-policy" {
-  name        = "ExternalDNSGatewayAPIPolicy"
+  name        = "ExternalDNSGatewayAPIPolicy-${aws_eks_cluster.eks.name}"
   description = "ExternalDNS access to Route53 records"
   policy      = jsonencode({
     Version = "2012-10-17"
@@ -126,7 +126,7 @@ resource "aws_iam_policy" "external-dns-policy" {
 
 resource "aws_iam_role" "external-dns-role" {
   assume_role_policy = data.aws_iam_policy_document.pod_identity_trust.json
-  name = "pod-identity-role-for-${aws_eks_cluster.eks.name}-external-dns"
+  name = "external-dns-role-for-${aws_eks_cluster.eks.name}-external-dns"
 }
 
 resource "aws_iam_role_policy_attachment" "name" {

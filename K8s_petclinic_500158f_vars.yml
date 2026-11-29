@@ -30,5 +30,4 @@ delete_builder_after_build: false
 k8s_version: "1.35"
 worker_ec2_type: "t3.medium"
 route53_domain: "senolerd.xyz"
-lbc_service_account_name: "aws-load-balancer-controller"
 app_namespace: petclinic

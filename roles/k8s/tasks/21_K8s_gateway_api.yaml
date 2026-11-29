@@ -23,64 +23,6 @@
   register: gw_api_install_reg
   when: gw_api_info_reg.resources | length == 0
 
-# AWSLoadBalancerControllerIAMPolicy
-- name: Download AWSLoadBalancerControllerIAMPolicy
-  ansible.builtin.get_url:
-    url: https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v2.14.1/docs/install/iam_policy.json
-    dest: /tmp/AWSLoadBalancerControllerIAMPolicy.json
-    mode: '0664'
-
-- name: Apply AWSLoadBalancerControllerIAMPolicy
-  amazon.aws.iam_managed_policy:
-    policy_name: "{{ project_name}}_AWSLoadBalancerControllerIAMPolicy"
-    policy_description: "AWS Load Balancer Controller policy"
-    policy: "{{ lookup('file', '/tmp/AWSLoadBalancerControllerIAMPolicy.json') }}"
-    state: present
-  register: lbc_policy_reg
-
-- name: "Create a role for LBC and attach a managed policy called 'AWSLoadBalancerControllerIAMPolicy'"
-  amazon.aws.iam_role:
-    name: "{{ project_name}}_LBC_role"
-    assume_role_policy_document: "{{ lookup('file','files/LBC_trust_policy.json') }}"
-    managed_policies:
-      - "{{ lbc_policy_reg.policy.arn }}"
-  register: lbc_role_reg
-
-- name: Creating Kubernetes Service Account for LBC
-  kubernetes.core.k8s:
-    state: present
-    definition:
-      apiVersion: v1
-      kind: ServiceAccount
-      metadata:
-        name: "{{ lbc_service_account_name }}"
-        namespace: kube-system
-        labels:
-          app.kubernetes.io/component: controller
-          app.kubernetes.io/name: "{{ lbc_service_account_name }}"
-
-- name: Check existing Pod Identity associations in case
-  ansible.builtin.command:
-    cmd: >
-      aws eks list-pod-identity-associations
-      --cluster-name {{ project_name | replace('-', '_') }}
-      --namespace kube-system
-      --service-account {{ lbc_service_account_name }}
-      --region {{ region }}
-  register: existing_sa_associations
-  changed_when: false
-
-- name: Create EKS Pod Identity association for LBC
-  ansible.builtin.command:
-    cmd: >
-      aws eks create-pod-identity-association
-      --cluster-name {{ project_name | replace('-', '_') }}
-      --namespace kube-system
-      --service-account {{ lbc_service_account_name }}
-      --role-arn {{ lbc_role_reg.iam_role.arn }}
-      --region {{ region }}
-  when: (existing_sa_associations.stdout | from_json).associations | length == 0
-
 - name: Add eks-charts helm repo (hopping helm is installed locally)
   kubernetes.core.helm_repository:
     name: eks
@@ -98,8 +40,8 @@
       region: "{{ region }}" # in case EC2 nodes don't have IMDSv2 hop limits
       vpcId: "{{ vpc_reg.vpc.id }}" # in case EC2 nodes don't have IMDSv2 hop limits
       serviceAccount:
-        create: false
-        name: "{{ lbc_service_account_name }}"
+        create: true
+        name: "aws-load-balancer-controller"
     wait: True
     # wait_for_jobs: True
 
@@ -150,11 +92,6 @@
         namespace: kube-system
       spec:
         gatewayClassName: alb-public
-        # infrastructure:
-        #   parametersRef:                       # optional: Gateway-level AWS settings
-        #     group: gateway.k8s.aws
-        #     kind: LoadBalancerConfiguration
-        #     name: shared-public-lbconfig
         listeners:
         - name: http
           protocol: HTTP
