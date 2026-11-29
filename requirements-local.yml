@@ -1,0 +1,8 @@
+# Requirements that will be used on workstation
+collections:
+  - name: amazon.aws
+    version: ">11.2.0"
+  - name: community.aws
+  - name: community.general
+  - name: kubernetes.core
+  - name: containers.podman
