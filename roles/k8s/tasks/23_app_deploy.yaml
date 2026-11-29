@@ -1,0 +1,137 @@
+- name: Create a k8s namespace for application (commit-{{ app_version }})
+  kubernetes.core.k8s:
+    name: "{{ app_namespace }}-commit-{{ app_version }}"
+    api_version: v1
+    kind: Namespace
+    state: present
+    
+- name: MariaDB user credential Secret for (commit-{{ app_version }})
+  no_log: true
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: mariadb-user-pass
+        namespace: "{{ app_namespace }}-commit-{{ app_version }}"
+      type: Opaque
+      stringData:                                   
+        mariadb-password: "{{ vault_db_user_password }}"
+    apply: yes
+    server_side_apply:
+      field_manager: ansible
+
+- name: App Frontend Deployment creation (commit-{{ app_version }})
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
+        namespace: "{{ app_namespace }}-commit-{{ app_version }}"
+        labels:
+          commit: "{{ app_version }}"
+      spec:
+        selector:
+          matchLabels:
+            app: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
+              commit: "{{ app_version }}"
+          spec:
+            containers:
+            - name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
+              image: "{{ aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com/{{ ecr_repo }}:{{ app_version }}"
+              # resources:
+              #   limits:
+              #     memory: "512Mi"
+              #     cpu: "300m"
+              ports:
+                - containerPort: 8080
+              env: 
+                - name: SPRING_PROFILES_ACTIVE
+                  value: mysql
+                - name: SPRING_DATASOURCE_USERNAME
+                  value: "{{ project_name }}"
+                - name: SPRING_DATASOURCE_PASSWORD
+                  valueFrom: 
+                    secretKeyRef:
+                      name: mariadb-user-pass
+                      key: mariadb-password
+                - name: SPRING_DATASOURCE_URL
+                  value: "jdbc:mysql://petclinic-mariadb-0.petclinic-mariadb-headless.petclinic-mariadb.svc.cluster.local:3306/{{ project_name}}?useSSL=false&allowPublicKeyRetrieval=true"
+                - name: SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT
+                  value: "org.hibernate.dialect.MariaDBDialect"
+
+
+- name: Frontend Service creation (commit-{{ app_version }})
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}-svc"
+        namespace: "{{ app_namespace }}-commit-{{ app_version }}"
+      spec:
+        selector:
+          app: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
+        ports:
+        - port: 80
+          targetPort: 8080
+
+- name: Frontend Service TargetGroupConfiguration (commit-{{ app_version }})
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.k8s.aws/v1
+      kind: TargetGroupConfiguration
+      metadata:
+        name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}-app-tg"
+        namespace: "{{ app_namespace }}-commit-{{ app_version }}"
+      spec:
+        targetReference:
+          name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}-svc"
+        defaultConfiguration:
+          targetType: ip
+          healthCheckConfig:
+            healthCheckPath: /actuator/health  
+
+
+- name: App Frontend HTTPRoute for ALB (commit-{{ app_version }})
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}-httproute"
+        namespace: "{{ app_namespace }}-commit-{{ app_version }}"
+      spec:
+        parentRefs:
+          - name: alb-public-gw # Links to Gateway (ALB)
+            namespace: kube-system
+        hostnames:
+          # - "petclinic.{{ route53_domain }}"
+          - "petclinic-{{ app_version }}.{{ route53_domain }}"
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /
+            backendRefs:
+              - name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}-svc"
+                port: 80
+                namespace: "{{ app_namespace }}-commit-{{ app_version }}"
+  register: httproute_reg
+
+- debug: 
+    msg:
+      - --------------------------------------------------------
+      - http://{{httproute_reg.result.spec.hostnames[0]}} 
+      - -------------------------------------------------------- 
+

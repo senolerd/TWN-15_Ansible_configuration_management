@@ -1,0 +1,172 @@
+- name: List custom objects created using CRD
+  kubernetes.core.k8s_info:
+    kind: CustomResourceDefinition
+    api_version: apiextensions.k8s.io/v1
+    name: gatewayclasses.gateway.networking.k8s.io
+  register: gw_api_info_reg
+
+# Gateway API Standard Channel
+- name: Download Gateway API Standard Channel.
+  ansible.builtin.get_url:
+    url: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+    dest: /tmp/gw_api-standard-install.yaml
+    mode: '0664'
+  when: gw_api_info_reg.resources | length == 0
+
+- name: Install Gateway Api from Standard Channel manifest
+  kubernetes.core.k8s:
+    namespace: kube-system
+    src: /tmp/gw_api-standard-install.yaml
+    apply: true
+    server_side_apply:
+      field_manager: ansible
+  register: gw_api_install_reg
+  when: gw_api_info_reg.resources | length == 0
+
+# AWSLoadBalancerControllerIAMPolicy
+- name: Download AWSLoadBalancerControllerIAMPolicy
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v2.14.1/docs/install/iam_policy.json
+    dest: /tmp/AWSLoadBalancerControllerIAMPolicy.json
+    mode: '0664'
+
+- name: Apply AWSLoadBalancerControllerIAMPolicy
+  amazon.aws.iam_managed_policy:
+    policy_name: "{{ project_name}}_AWSLoadBalancerControllerIAMPolicy"
+    policy_description: "AWS Load Balancer Controller policy"
+    policy: "{{ lookup('file', '/tmp/AWSLoadBalancerControllerIAMPolicy.json') }}"
+    state: present
+  register: lbc_policy_reg
+
+- name: "Create a role for LBC and attach a managed policy called 'AWSLoadBalancerControllerIAMPolicy'"
+  amazon.aws.iam_role:
+    name: "{{ project_name}}_LBC_role"
+    assume_role_policy_document: "{{ lookup('file','files/LBC_trust_policy.json') }}"
+    managed_policies:
+      - "{{ lbc_policy_reg.policy.arn }}"
+  register: lbc_role_reg
+
+- name: Creating Kubernetes Service Account for LBC
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: "{{ lbc_service_account_name }}"
+        namespace: kube-system
+        labels:
+          app.kubernetes.io/component: controller
+          app.kubernetes.io/name: "{{ lbc_service_account_name }}"
+
+- name: Check existing Pod Identity associations in case
+  ansible.builtin.command:
+    cmd: >
+      aws eks list-pod-identity-associations
+      --cluster-name {{ project_name | replace('-', '_') }}
+      --namespace kube-system
+      --service-account {{ lbc_service_account_name }}
+      --region {{ region }}
+  register: existing_sa_associations
+  changed_when: false
+
+- name: Create EKS Pod Identity association for LBC
+  ansible.builtin.command:
+    cmd: >
+      aws eks create-pod-identity-association
+      --cluster-name {{ project_name | replace('-', '_') }}
+      --namespace kube-system
+      --service-account {{ lbc_service_account_name }}
+      --role-arn {{ lbc_role_reg.iam_role.arn }}
+      --region {{ region }}
+  when: (existing_sa_associations.stdout | from_json).associations | length == 0
+
+- name: Add eks-charts helm repo (hopping helm is installed locally)
+  kubernetes.core.helm_repository:
+    name: eks
+    repo_url: https://aws.github.io/eks-charts
+    force_update: true
+
+- name: Install AWS Load Balancer Controller via Helm
+  kubernetes.core.helm:
+    name: aws-load-balancer-controller
+    chart_ref: eks/aws-load-balancer-controller
+    release_namespace: kube-system
+    update_repo_cache: true
+    values:
+      clusterName: "{{ project_name | replace('-', '_') }}"
+      region: "{{ region }}" # in case EC2 nodes don't have IMDSv2 hop limits
+      vpcId: "{{ vpc_reg.vpc.id }}" # in case EC2 nodes don't have IMDSv2 hop limits
+      serviceAccount:
+        create: false
+        name: "{{ lbc_service_account_name }}"
+    wait: True
+    # wait_for_jobs: True
+
+# ####################################################
+
+- name: LoadBalancerConfiguration for public ALBs
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.k8s.aws/v1
+      kind: LoadBalancerConfiguration
+      metadata:
+        name: alb-public-config
+        namespace: kube-system
+      spec:
+        scheme: internet-facing
+
+- name: GatewayClass alb-public
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: GatewayClass
+      metadata:
+        name: alb-public
+      spec:
+        controllerName: gateway.k8s.aws/alb # this is what this gatewayClass makes be watched by LBC
+        parametersRef:
+          group: gateway.k8s.aws
+          kind: LoadBalancerConfiguration # this points what configuration will be applied to LBs (the resource above)
+          name: alb-public-config
+          namespace: kube-system
+    wait: true
+    wait_condition:
+      type: Accepted
+      status: "True"
+    wait_timeout: 120
+
+
+- name: Gateway alb-public-gw
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata:
+        name: alb-public-gw
+        namespace: kube-system
+      spec:
+        gatewayClassName: alb-public
+        # infrastructure:
+        #   parametersRef:                       # optional: Gateway-level AWS settings
+        #     group: gateway.k8s.aws
+        #     kind: LoadBalancerConfiguration
+        #     name: shared-public-lbconfig
+        listeners:
+        - name: http
+          protocol: HTTP
+          port: 80
+          allowedRoutes:
+            namespaces:
+              from: All
+        - name: https
+          protocol: HTTPS
+          port: 443
+          hostname: "*.{{ route53_domain }}"
+          allowedRoutes:
+            namespaces:
+              from: All
+

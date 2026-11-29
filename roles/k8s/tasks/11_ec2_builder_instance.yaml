@@ -1,0 +1,125 @@
+- name: Get public IP via URI module from ipify (like MyIP)
+  ansible.builtin.uri:
+    url: https://api.ipify.org?format=json
+    method: GET
+  register: public_ip_response
+
+- name: Builder Security group
+  amazon.aws.ec2_security_group:
+    name: "{{ project_name }}_builder_ssh_access"
+    region: "{{ region }}"
+    description: Access control for builder
+    vpc_id: "{{ vpc_reg.vpc.id }}"
+    rules:
+      - proto: tcp
+        ports: 
+          - 22
+        cidr_ip: "{{ public_ip_response.json.ip }}/32"
+        rule_desc: access to builder from local provisioner (MyIP)
+    rules_egress:
+      - proto: all
+        cidr_ip: 0.0.0.0/0
+    tags:
+      createdby: ansible
+      Name: "{{ project_name }}-builder_ssh_access"
+      ansible_role: builder
+      project: "{{ project_name }}"
+  register: builder_sg_reg
+
+- name: Create Builder EC2 instance
+  amazon.aws.ec2_instance:
+    region: "{{ region }}"
+    key_name: "{{ key_pair_name }}"
+    vpc_subnet_id: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') | list | first}}"
+    instance_type: "{{ builder_instance_t }}"
+    security_group: "{{ builder_sg_reg.group_id }}"
+    network_interfaces:
+      - assign_public_ip: true
+    image_id: "{{ builder_ami }}"
+    tags:
+      createdby: ansible
+      Name: "{{ project_name }}_temp_builder"
+      ansible_role: builder
+      project: "{{ project_name }}"
+    iam_instance_profile: "{{ project_name }}_builder_role"
+    metadata_options:
+      http_tokens: required
+      http_put_response_hop_limit: 1     
+  register: builder_instance_reg
+  retries: 5
+  delay: 10
+  until: builder_instance_reg is succeeded
+
+- set_fact:
+    build_server_ip: "{{ builder_instance_reg.instances[0].public_ip_address }}"
+
+- name: Wait SSH port response from builder instance 
+  ansible.builtin.wait_for:
+    host: "{{ build_server_ip }}"
+    port: 22
+    delay: 10
+  delegate_to: localhost
+
+##############################
+
+- name: Register builder IP in memory
+  ansible.builtin.add_host:
+    name: "{{ build_server_ip }}"
+    ansible_host: "{{ build_server_ip }}"
+    ansible_connection: ssh
+
+- name: Gather facts from the delegated builder instance
+  ansible.builtin.setup:
+  delegate_to: "{{  build_server_ip }}"
+  delegate_facts: true
+
+##############################
+
+- debug: msg="Builder IP address = {{  build_server_ip }}"
+
+- name: Updating Builder for Debian/Ubuntu systems at {{inventory_hostname}}
+  become: true
+  ansible.builtin.apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  delegate_to: "{{  build_server_ip }}"
+  when: hostvars[ build_server_ip]['ansible_os_family'] == "Debian"
+
+- name: Install required Debian/Ubuntu packages on Builder instance
+  become: true
+  ansible.builtin.package:
+    name: "{{ item }}"
+    state: latest
+  loop: "{{builder_debian_packages }}"
+  delegate_to: "{{  build_server_ip }}"
+  when: hostvars[ build_server_ip]['ansible_os_family'] == "Debian"
+
+- name: Updating Java server for RedHat/Rocky systems at Builder instance
+  become: true
+  ansible.builtin.dnf:
+    update_cache: yes
+  delegate_to: "{{  build_server_ip }}"
+  when: hostvars[ build_server_ip]['ansible_os_family'] == "RedHat"
+
+- name: Install required RedHat/Rocky packages on Builder instance
+  become: true
+  ansible.builtin.package:
+    name: "{{ item }}"
+    state: latest
+  loop: "{{ builder_redhat_packages }}"
+  delegate_to: "{{  build_server_ip }}"
+  when: hostvars[ build_server_ip]['ansible_os_family'] == "RedHat"
+
+- name: Install AWS CLI
+  become: true
+  shell: 
+    cmd: curl -fsSL https://awscli.amazonaws.com/v2/install.sh | sudo bash -s -- --system
+  args:
+    chdir: ~/
+  delegate_to: "{{  build_server_ip }}" 
+
+- name: Set hostname for no reason
+  become: true
+  command: hostnamectl hostname builder
+  delegate_to: "{{  build_server_ip }}"
+

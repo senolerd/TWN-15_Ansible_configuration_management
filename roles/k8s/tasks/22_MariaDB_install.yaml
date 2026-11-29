@@ -1,0 +1,55 @@
+# https://techdocs.broadcom.com/us/en/vmware-tanzu/bitnami-secure-images/bitnami-secure-images/services/bsi-app-doc/apps-charts-mariadb-index.html
+- name: MariaDB namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: petclinic-mariadb
+    state: present
+
+- name: MariaDB credentials Secret
+  no_log: true
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: mariadb-credentials
+        namespace: petclinic-mariadb
+      type: Opaque
+      stringData:                                   
+        mariadb-root-password: "{{ vault_db_root_password }}"
+        mariadb-password: "{{ vault_db_user_password }}"
+        mariadb-replication-password: "{{ vault_db_root_password }}"  
+    apply: yes
+    server_side_apply:
+      field_manager: ansible
+
+- name: Install MariaDB via Helm
+  kubernetes.core.helm:
+    name: petclinic-mariadb
+    chart_ref: oci://registry-1.docker.io/bitnamicharts/mariadb
+    chart_version: 28.1.9
+    release_namespace: petclinic-mariadb
+    wait: true
+    values:
+      image:  
+        digest: "sha256:b6e32abbab97dc4ff1f83a28fdabc60a90f82711ee767eaf047b484a45f1c9bf"  # bitnami/mariadb:latest as of 2026-11-24
+      auth:
+        existingSecret: mariadb-credentials
+        database: "{{ project_name}}"
+        username: "{{ project_name}}"
+      primary:
+        service:
+          type: ClusterIP
+          ports:
+            mysql: 3306
+        persistence:
+          enabled: false
+        resources:
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"

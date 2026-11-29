@@ -1,0 +1,16 @@
+- name: IAM role + instance profile for Builder instance
+  amazon.aws.iam_role:
+    name: "{{ project_name }}_builder_role"
+    assume_role_policy_document: "{{ lookup('file', 'ec2-trust-policy.json') }}"
+    create_instance_profile: true   # creates an instance profile with the same name
+    state: present
+
+- name: Permissions for Builder instance role
+  amazon.aws.iam_policy:
+    iam_type: role
+    iam_name: "{{ project_name }}_builder_role"
+    policy_name: builder-permissions
+    policy_json: "{{ lookup('template', 'builder-policy.json.j2') }}"
+    state: present
+
+
