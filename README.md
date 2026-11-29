@@ -1,32 +1,227 @@
-# TWN-15 — Ansible Configuration Management in CI/CD
+# TWN-15 — Ansible configuration management for a Java + MariaDB app on AWS (EC2 and EKS)
 
-TechWorld with Nana bootcamp assignment (TWN-15), split into progressive
-sub-projects that build on each other: starting from a plain Ansible
-playbook, through Terraform-provisioned infrastructure, up to a full
-Jenkins → Ansible CI/CD hand-off.
+Chapter 15 (Ansible) of the TechWorld with Nana DevOps Bootcamp. Ansible takes one application from an empty AWS account to a running deployment in two ways: once on plain **EC2** and once on **EKS**. The application is [Spring PetClinic](https://github.com/spring-projects/spring-petclinic), a Java/Gradle web app backed by MariaDB.
 
-Each sub-project is self-contained with its own `README.md`, Ansible
-playbooks, and (where applicable) Terraform code.
+The app itself isn't the interesting part. The interesting part is how Ansible is used around it:
+- On EC2, Ansible bootstraps a **remote Ansible controller inside the VPC**. The controller reaches the private database host through a **dynamic EC2 inventory** and authenticates to AWS with an **IAM instance profile** instead of copied keys.
+- On EKS, Ansible orchestrates the whole chain: a temporary **build host**, an image in **ECR**, a **Terraform**-managed cluster, **Gateway API + AWS Load Balancer Controller** ingress, a pinned **Helm** database and a per-commit app deployment.
 
-## Sub-projects
+> **Note for graders:** the bootcamp's `bootcamp-java-mysql-project` doesn't build as shipped (Gradle 4.10 wrapper with Spring Boot 3.2.1, `javax.*` imports, JUnit 4). This repo deploys the maintained Spring PetClinic instead, which exercises the same Java + MySQL-compatible database deployment.
 
-| # | Project | Summary |
-|---|---------|---------|
-| [10](10-Nexus_artifactory_install_tarball) | **Nexus Repository Manager — Tarball Install** | Idempotent Ansible playbook that installs/upgrades Sonatype Nexus 3 from the official tarball on a single target host, preserving `sonatype-work` across upgrades. |
-| [20](20-Podman_over_EC2) | **Deploy a Private Container Image on EC2 with Podman** | Ansible playbook that installs Podman on a hand-provisioned EC2 host, logs in to a private registry, and runs the app in a Podman pod. |
-| [30](30-Terraform_Ansible_EC2_Podman) | **Terraform + Ansible + Podman on EC2** | Terraform-driven sequel to #20: provisions the VPC/EC2 host as code and hands off to the same Podman playbook via a dynamic AWS EC2 inventory and a `local-exec` provisioner. |
-| [40](40-Terraform_Eks_Ansible_Platform) | **Terraform EKS + Ansible Platform** *(work in progress)* | Creates an EKS cluster with Terraform and deploys a Java/Maven app over Kubernetes with a LoadBalancer, using Ansible's Helm module. Cluster teardown (ALB/Security Group cleanup) is not yet solved. |
-| [50](50-Ansible_integration_in_Jenkins) | **Ansible Integration in Jenkins** | The capstone: a Jenkins pipeline that never touches target servers directly — it hands the job to a dedicated Ansible Control Node, which resolves workstation targets at run time via AWS EC2 dynamic inventory. Includes an optional Terraform underlay to stand up all three EC2 roles (Jenkins, Ansible Controller, workstations). |
+## Technologies used
 
-## Common threads
+- **Cloud (AWS):** EC2, VPC (public/private subnets, NAT gateway), IAM (instance profiles, EKS Pod Identity), ECR, EKS, ALB, ACM, Route 53
+- **Configuration management:** Ansible (roles, `amazon.aws.aws_ec2` dynamic inventory, Ansible Vault, `block`/`rescue`), Ansible Galaxy (`geerlingguy.mysql`)
+- **Infrastructure as Code:** Terraform (EKS cluster, add-ons, node group, IAM), driven from Ansible
+- **Containers & Kubernetes:** Podman (Docker-compatible), Kubernetes, Helm, Gateway API, AWS Load Balancer Controller, ExternalDNS
+- **Application stack:** Java 17 (Eclipse Temurin / OpenJDK), Gradle, Spring Boot, MariaDB, systemd
+- **OS:** Ubuntu and RHEL 10 (both tested for the EC2 flow)
 
-- **Ansible** is the configuration-management tool throughout; later
-  projects layer **Terraform** (infrastructure) and **Jenkins**
-  (CI/CD orchestration) on top.
-- Target workloads are run with **Podman**, not Docker.
-- From #30 onward, inventories are resolved **dynamically** from AWS EC2
-  tags (`amazon.aws.aws_ec2` plugin) instead of hand-written host files —
-  each project deliberately removes one more hardcoded piece of the last.
+## Table of contents
 
-See each sub-project's own `README.md` for requirements, variables, and
-usage instructions.
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [EC2 flow](#ec2-flow)
+- [EKS flow](#eks-flow)
+- [Getting started](#getting-started)
+- [Security notes](#security-notes)
+- [Known limitations / next steps](#known-limitations--next-steps)
+- [Credits](#credits)
+
+## Architecture
+
+**EC2 flow** (`playbooks/CI-CD_over_EC2.yml`):
+
+```
+ Workstation (ansible-playbook)
+   │  Play 1 (localhost): VPC, subnets, IGW, NAT GW, security groups,
+   │                      IAM role + instance profile, controller EC2
+   │
+   │  Play 2 (SSH, public-IP inventory)
+   ▼
+┌─────────────────────────────── VPC ─────────────────────────────────────┐
+│  public subnet                                                          │
+│  ┌───────────────────────────┐    nested ansible-playbook runs          │
+│  │ Ansible controller (EC2)  │──── (private-IP inventory, SSH) ──┐      │
+│  │  - instance profile       │                                   │      │
+│  │  - builds PetClinic jar   │                                   ▼      │
+│  └───────────────────────────┘   ┌────────────────────┐  ┌───────────┐  │
+│                                  │ Frontend EC2       │  │ MariaDB   │  │
+│      Internet ── :8080 ───────▶  │ java -jar (systemd)│─▶│ EC2 :3306 │  │
+│                                  └────────────────────┘  └───────────┘  │
+│                                    public subnet         private subnet │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+**EKS flow** (`playbooks/CI-CD_over_K8s.yml`):
+
+```
+ Workstation (ansible-playbook, localhost play)
+   │
+   ├─▶ VPC + NAT GW (reuses the infrastructures/aws role)
+   ├─▶ Builder EC2 (delegate_to) ── gradle build ── podman build/push ──▶ ECR :<commit>
+   ├─▶ Terraform: EKS cluster, add-ons, node group, Pod Identity roles
+   ├─▶ Helm/K8s: Gateway API CRDs, AWS LBC, GatewayClass + Gateway (ALB)
+   ├─▶ Helm: Bitnami MariaDB (chart + image pinned)
+   └─▶ K8s: namespace petclinic-commit-<sha> ── Deployment, Service, HTTPRoute
+                                                         │
+          Route 53 record (ExternalDNS) ◀────────────────┤
+          ALB + ACM certificate (LBC) ◀──────────────────┘
+          https://petclinic-<sha>.<route53_domain>
+```
+
+**Design intent:** both flows start from the same per-environment vars file and the same network role, so the comparison is fair: the same app, the same network, two runtime platforms. On EC2, configuration is pushed from *inside* the VPC, because the database sits in a private subnet the workstation can't reach. On EKS, Ansible is the orchestrator and hands each layer to the tool that fits it: Terraform for the cluster, Helm for packaged software, plain manifests for the app.
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `playbooks/CI-CD_over_EC2.yml` | EC2 flow: AWS infrastructure (play 1), then controller, database and app (play 2) |
+| `playbooks/CI-CD_over_K8s.yml` | EKS flow: one localhost play that runs the `k8s` role |
+| `roles/infrastructures/aws/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
+| `roles/ansible_controller/` | Turns the controller EC2 into an Ansible control node; its `files/` holds the nested playbooks that provision and configure the DB and frontend hosts |
+| `roles/mariadb/` | Runs `geerlingguy.mysql` from the controller against the private DB host |
+| `roles/java/` | Builds PetClinic on the controller and deploys it to the frontend as a systemd service |
+| `roles/k8s/` | EKS flow: builder host, image build/push, Terraform, Gateway API/LBC, MariaDB, app |
+| `roles/k8s/files/k8s-iac-terraform/` | Terraform for the EKS cluster, add-ons, node group, LBC and ExternalDNS IAM |
+| `inventories/` | `aws_ec2` dynamic inventories: public IPs (workstation → controller) and private IPs (controller → DB/frontend) |
+| `EC2_dev_petclinic_vars.yml` | Vars file for the EC2 flow (region, subnets, AMIs, instance types, packages, app commit) |
+| `K8s_petclinic_<commit>_vars.yml` | One vars file per deployed app commit for the EKS flow |
+| `vault.yml_example` | Template for the Ansible Vault file holding the DB passwords |
+| `requirements.yml` | Collections and roles installed **on the controller** |
+| `exercises/` | Earlier chapter-15 assignments, each with its own README (see below) |
+
+### Exercises
+
+| Path | What it is |
+|---|---|
+| `exercises/10-Nexus_artifactory_install_tarball/` | Install or upgrade Nexus Repository Manager 3 from the tarball |
+| `exercises/20-Podman_over_EC2/` | Pull a private OCI image and run it in a Podman pod on EC2 |
+| `exercises/30-Terraform_Ansible_EC2_Podman/` | Terraform provisions EC2, then hands off to Ansible via `local-exec` |
+| `exercises/40-Terraform_Eks_Ansible_Platform/` | Unfinished: early EKS platform attempt; its ideas continue in `roles/k8s/` |
+| `exercises/50-Ansible_integration_in_Jenkins/` | Jenkins hands the job to an Ansible control node that uses a dynamic EC2 inventory: the pattern the EC2 flow builds on |
+
+## EC2 flow
+
+### Play 1: infrastructure (localhost)
+
+1. **Credential check:** `aws_caller_info`. The play ends early with a clear message if AWS credentials are missing.
+2. **Network:** a VPC with two public and two private subnets, an internet gateway, a public route table and a NAT gateway for the private subnets.
+3. **Security groups:**
+   - Controller: SSH only from the workstation's current public IP (`/32`, looked up at run time).
+   - Frontend: `8080` from anywhere, SSH only from the controller's security group.
+   - Database: `3306` only from the frontend's security group, SSH only from the controller's.
+4. **Controller identity:** an IAM role and instance profile with a least-privilege inline policy (see [Security notes](#security-notes)).
+5. **Controller EC2:** in a public subnet, with the instance profile attached and IMDSv2 enforced. Then `refresh_inventory`, so play 2 finds the new host through the dynamic inventory.
+
+### Play 2: everything else runs on the controller
+
+| Role | What it does |
+|---|---|
+| `ansible_controller` | Installs Ansible, boto3, AWS CLI v2 and JDK 17 (Temurin from Adoptium on RHEL 10, OpenJDK on Ubuntu). Copies over the vars file, private-IP inventory, `ansible.cfg`, nested playbooks, SSH key and a `0600` secrets file. Then runs four nested playbooks: create the DB EC2 (private subnet), prepare it, create the frontend EC2 (public subnet), prepare it. |
+| `mariadb` | Nested run of `geerlingguy.mysql` against the DB host: database, app user, bind address. Runs on both RHEL and Debian via OS-specific role variables. |
+| `java` | Checks out PetClinic at the commit in the vars file, builds it with Gradle **on the controller** and names the jar after the commit. A nested run then deploys it: copy the jar, point an `app.jar` symlink at it, write `/etc/<project>.env` (`0600`, root) and a systemd unit with `EnvironmentFile=`. Finally it deletes the SSH key and secrets file from the controller and waits for HTTP 200 on `:8080`. |
+
+**Why a remote controller with nested runs.** The DB host has no public IP, so the workstation can't reach it. The controller sits in the VPC and uses a private-IP inventory instead. Each nested run is a small, separately debuggable playbook that can be re-run on the controller by hand. The trade-off is that the outer run only sees each nested run's exit code and output. Three things make that visible:
+- **Real change status:** each nested task sets `changed_when` from the nested `PLAY RECAP`, so a re-run that changes nothing reports `ok`.
+- **Readable failures:** one `rescue` prints the failed run's output line by line (`ansible_failed_result.stdout_lines`) and names the failed step.
+- **No silent empty runs:** `host_pattern_mismatch = error` in both `ansible.cfg` files turns an empty inventory into a failure instead of a silent "success".
+
+**Secrets in nested runs.** Passwords never appear on a command line. The controller gets a `0600` `secrets.yml` that the nested plays load with `vars_files`, and `geerlingguy.mysql` runs with `mysql_hide_passwords: true`. That's why the nested-run tasks don't need `no_log` and still show useful output.
+
+**Database host from the inventory, not from files.** The frontend's JDBC URL takes the DB address from the dynamic inventory: `hostvars[groups['ec2_tags_<project>_db'] | first].private_ip_address`. Groups are built from the EC2 tags `project` and `infra_role` with `keyed_groups`.
+
+## EKS flow
+
+All of it runs as a single localhost play: `AWS_REGION` and a per-project kubeconfig (`K8S_AUTH_KUBECONFIG`) are set once in the play's `environment`.
+
+1. **Network:** reuses the VPC and NAT gateway task files from `infrastructures/aws` through `import_role` with `tasks_from`.
+2. **Builder host:** a temporary EC2 in a public subnet, SSH only from the workstation IP, IMDSv2. Its instance profile can only push to the one ECR repository. It's added with `add_host` and driven with `delegate_to`.
+3. **Image:** checks out the commit, runs `./gradlew clean build`, builds an image on a Chainguard JRE base with Podman, labels it with the commit and pushes it to ECR as `:<commit>`. A re-run for the same commit skips the build.
+4. **Cluster (Terraform via `community.general.terraform`):**
+   - EKS with API authentication mode and worker nodes in the private subnets.
+   - Add-ons: VPC CNI with prefix delegation, kube-proxy, CoreDNS, the Pod Identity agent and ExternalDNS. Their versions are resolved from `k8s_version` with the `aws_eks_addon_version` data source.
+   - A managed node group, and an access entry that makes the caller cluster admin.
+   - Pod Identity roles for the VPC CNI, the LBC and ExternalDNS.
+5. **Ingress:**
+   - Gateway API CRDs (standard channel v1.7.0, installed only if missing).
+   - The AWS Load Balancer Controller via Helm.
+   - An internet-facing `LoadBalancerConfiguration`, a `GatewayClass` and one shared `Gateway` with HTTP :80 and HTTPS :443 (`*.<route53_domain>`).
+6. **Database:** the Bitnami MariaDB chart. Credentials come from a pre-created Secret via `auth.existingSecret`, so they don't end up in the Helm values. The **chart version and the image digest are pinned**: Bitnami's free images are now only published as a moving `latest` tag, and the digest keeps runs reproducible.
+7. **App:** a namespace per commit (`petclinic-commit-<sha>`) with a Secret, a Deployment (image `:<sha>` from ECR, DB password via `secretKeyRef`), a Service, a `TargetGroupConfiguration` (IP targets, `/actuator/health`) and an `HTTPRoute` for `petclinic-<sha>.<route53_domain>`. ExternalDNS creates the Route 53 record from the HTTPRoute.
+
+**One vars file per commit.** `app_version` lives in the vars file, and so does the namespace and hostname derived from it, so `K8s_petclinic_0d064b0_vars.yml` and `K8s_petclinic_500158f_vars.yml` deploy two versions side by side behind the same ALB, each under its own hostname.
+
+## Getting started
+
+### Prerequisites
+
+- An AWS account and local AWS credentials (environment variables, profile or SSO). They need permission to create VPC, EC2, IAM, ECR and EKS resources.
+- An existing EC2 key pair. Set its name in `key_pair_name` and the path to the private key in `private_key_path`.
+- For the EKS flow:
+  - A public Route 53 hosted zone for `route53_domain`.
+  - **Required:** an issued **ACM certificate covering `*.<route53_domain>`** in the same region. The Gateway always has an HTTPS :443 listener, and the LBC finds its certificate in ACM by the listener hostname. Without the certificate the load balancer can't be built as declared, so don't expect HTTP to work as a fallback.
+- Local tools: `ansible-core`, Python `boto3`/`botocore` and `kubernetes`, AWS CLI v2. For the EKS flow, also `terraform` and `helm`.
+- Local collections: `amazon.aws`, `community.aws`, `community.general`, `kubernetes.core`, `containers.podman`. The controller installs its own collections from `requirements.yml`.
+
+### Secrets
+
+```bash
+cp vault.yml_example vault.yml        # vault.yml is git-ignored
+$EDITOR vault.yml                     # set vault_db_root_password / vault_db_user_password
+ansible-vault encrypt vault.yml
+```
+
+### Run
+
+```bash
+# EC2 flow: the vars file is passed by name because it is also copied to the controller
+ansible-playbook -i inventories/public_ip_aws_ec2.yml \
+  -e ext_vars_file=EC2_dev_petclinic_vars.yml \
+  playbooks/CI-CD_over_EC2.yml --ask-vault-pass
+
+# EKS flow: one vars file per app commit
+ansible-playbook playbooks/CI-CD_over_K8s.yml \
+  -e @K8s_petclinic_0d064b0_vars.yml --ask-vault-pass
+```
+
+### What to edit first
+
+- `region` and the subnet AZs in the vars file. A pre-task writes `region` into both inventory files, so changing it shows up as a git diff in `inventories/`.
+- `project_name`: use underscores, not hyphens. It becomes part of group names, IAM role names and the EKS cluster name.
+- On EC2, the AMIs and remote users switch between Ubuntu and RHEL 10. Both variants are already in the vars file, with one commented out.
+- On EKS: `route53_domain`, `k8s_version`, `worker_ec2_type` and `app_version`.
+
+## Security notes
+
+- **No AWS keys leave the workstation.** The controller and the builder authenticate through IAM instance profiles with IMDSv2 required and a hop limit of 1.
+- **Least-privilege controller policy.** `ec2:RunInstances` is allowed only for the frontend/DB instance types and only in the project region, and `ec2:CreateTags` only at launch. There's no `iam:PassRole`, so the controller can't launch instances with a stronger role. A dry run confirmed it: `RunInstances` for `c5a.16xlarge` returns `UnauthorizedOperation`, while `t2.micro` returns "Request would have succeeded".
+- **Least-privilege builder policy.** `ecr:GetAuthorizationToken` plus push actions on the one repository ARN.
+- **Network isolation:**
+  - The database is in a private subnet and accepts `3306` only from the frontend's security group.
+  - SSH to the DB and frontend is allowed only from the controller's security group.
+  - SSH to the controller and builder is allowed only from the workstation's `/32`.
+- **Secrets handling:**
+  - DB passwords live in Ansible Vault and never appear on a command line or in a systemd unit.
+  - On EC2, they sit in `/etc/<project>.env` (`0600`, root), read through `EnvironmentFile=`.
+  - On EKS, they're Kubernetes Secrets, referenced by `existingSecret` and `secretKeyRef`.
+  - The temporary SSH key and secrets file are deleted from the controller at the end of a run.
+- **Reproducible dependencies.** The Helm chart version and the MariaDB image digest are pinned, and add-on versions are derived from the cluster version.
+
+## Known limitations / next steps
+
+- **No teardown playbook.** Resources are removed by hand, or by `terraform destroy` for the cluster.
+- **If a run fails midway**, the SSH key and `secrets.yml` stay on the controller (owner-only) until the next successful run.
+- **MariaDB on EKS** is a single pod without persistence, so data is lost when the pod restarts. That's fine for a demo, not for production.
+- **The builder EC2 is kept after the build.**
+- **The Chainguard JRE base image is used as `:latest`.** Pinning it by digest would match the MariaDB approach.
+- **The workstation's collection requirements aren't in a file yet**, only `requirements.yml` for the controller.
+
+## Credits
+
+- [Spring PetClinic](https://github.com/spring-projects/spring-petclinic): the demo application
+- [geerlingguy.mysql](https://github.com/geerlingguy/ansible-role-mysql): MariaDB installation on EC2
+- [Bitnami MariaDB Helm chart](https://github.com/bitnami/charts/tree/main/bitnami/mariadb), [AWS Load Balancer Controller](https://github.com/kubernetes-sigs/aws-load-balancer-controller), [Gateway API](https://gateway-api.sigs.k8s.io/), [ExternalDNS](https://github.com/kubernetes-sigs/external-dns), [Chainguard JRE image](https://images.chainguard.dev/directory/image/jre/overview)
+- Course: TechWorld with Nana DevOps Bootcamp, chapter 15 (Ansible)
+
+All playbooks, roles, inventories, Terraform and the deployment design in this repo are my own work.
