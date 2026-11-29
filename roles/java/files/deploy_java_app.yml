@@ -1,0 +1,65 @@
+- name: Deploying Application Jar on Java frontend instance -- {{ jar_file_name }} --
+  hosts: "ec2_tags_{{ project_name }}_frontend"
+  vars_files:
+    - vars.yml
+    - secrets.yml
+  vars:
+    ansible_user: "{{ frontend_remote_user }}"
+    ansible_ssh_private_key_file: "~/{{ key_pair_name }}.pem"
+    db_host: "{{ hostvars[groups['ec2_tags_' ~ project_name ~ '_db'] | first].private_ip_address }}"
+  tasks:
+    - name: Copy built jar to frontend
+      copy: 
+        src: "{{ app_build_dir }}/{{ jar_file_name }}"
+        dest: "{{ jar_file_name }}"
+
+    - name: Create/change symbolic link 
+      ansible.builtin.file:
+        src: "{{ jar_file_name }}"
+        dest: app.jar
+        state: link
+
+    - name: App secrets file (root only)
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/{{ project_name }}.env
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          SPRING_PROFILES_ACTIVE="mysql"
+          SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT="org.hibernate.dialect.MariaDBDialect"
+          SPRING_DATASOURCE_USERNAME="{{ project_name }}"
+          SPRING_DATASOURCE_PASSWORD="{{ db_user_pw }}"
+          SPRING_DATASOURCE_URL="jdbc:mysql://{{ db_host }}:3306/{{ project_name }}?useSSL=false&allowPublicKeyRetrieval=true"
+      no_log: true
+
+    - name: Create systemd service unit file
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/{{ project_name }}.service
+        content: |
+          [Unit]
+          Description={{ project_name }} Application
+          After=network.target
+
+          [Service]
+          Type=simple
+          User={{ frontend_remote_user }}
+          WorkingDirectory=/home/{{ frontend_remote_user }}
+          ExecStart=/usr/bin/java -jar app.jar
+          Restart=always
+          RestartSec=5
+          StandardOutput=append:/var/log/{{ project_name }}.log
+          StandardError=inherit
+          EnvironmentFile=/etc/{{ project_name }}.env
+          [Install]
+          WantedBy=multi-user.target
+      
+    - name: Ensure Java App is started and enabled on boot
+      become: true
+      ansible.builtin.systemd_service:
+        name: "{{ project_name }}"
+        state: restarted
+        daemon_reload: true
+        enabled: true

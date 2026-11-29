@@ -1,0 +1,44 @@
+app_repo: https://github.com/spring-projects/spring-petclinic.git
+app_version: "500158f" # short commit id or branch name
+
+project_name: dev_spring_petclinic # DON'T USE Hyphen or Dash "-", instead underscore "_"
+region: us-east-1
+vpc_cidr: 10.0.0.0/16
+key_pair_name: devops-key
+private_key_path: ~/devops.priv
+
+project_subnets: [
+  { name: "subnet-pub-1", cidr: "10.0.1.0/24", is_public: true, az: "us-east-1a"},
+  { name: "subnet-priv-1", cidr: "10.0.2.0/24", is_public: false, az: "us-east-1b"},
+  { name: "subnet-pub-2",  cidr: "10.0.3.0/24", is_public: true, az: "us-east-1c"},
+  { name: "subnet-priv-2", cidr: "10.0.4.0/24", is_public: false, az: "us-east-1d"},
+]
+
+### frontend settings ###
+# frontend_remote_user: ubuntu
+# frontend_ami: 'ami-0d97d7f07b25dd693' #ubuntu_26.04 
+frontend_remote_user: ec2-user
+frontend_ami: 'ami-09303e6f355e49ec1' #RH_10 (64-bit (x86)) 
+frontend_ports: [8080] # ansible controller SSH access hardcoded
+frontend_instance_t: t2.micro
+frontend_debian_packages: [ "default-jre-headless" ]
+frontend_redhat_packages: [ "java-21-openjdk-headless"]
+
+### db settings ###
+# db_remote_user: ubuntu
+# db_ami: "ami-0d97d7f07b25dd693" #ubuntu
+db_remote_user: ec2-user
+db_ami: 'ami-09303e6f355e49ec1' #RH_10 (64-bit (x86)) 
+db_ports: [3306] # ansible controller SSH access hardcoded
+db_instance_t: t2.micro
+
+### ansible controller settings ###
+# ansible_controller_remote_user: ubuntu
+# ansible_controller_ami: "ami-0d97d7f07b25dd693" #ubuntu
+ansible_controller_remote_user: ec2-user
+ansible_controller_ami: 'ami-09303e6f355e49ec1' #RH_10 (64-bit (x86)) 
+ansible_controller_ports: [22]
+ansible_controller_instance_t: t2.small
+ansible_controller_debian_packages: [ "ansible", "unzip", "python3-boto3", "openjdk-17-jdk-headless" ]
+ansible_controller_redhat_packages: [ "ansible-core", "unzip", "python3-boto3", "temurin-17-jdk" ]
+

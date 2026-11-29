@@ -1,0 +1,38 @@
+- name: Java server post provision
+  hosts: "ec2_tags_{{ project_name }}_frontend"
+  become: true
+  vars:
+    ansible_user: "{{ frontend_remote_user }}"
+    ansible_ssh_private_key_file: "~/{{ key_pair_name }}.pem"
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Setting up Java frontend hostname
+      command: hostnamectl hostname frontend
+
+    - name: Updating Java server for Debian/Ubuntu systems at {{inventory_hostname}}
+      ansible.builtin.apt:
+        update_cache: yes
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: Updating Java server for RedHat/Rocky systems at {{inventory_hostname}}
+      ansible.builtin.dnf:
+        update_cache: yes
+      when: ansible_os_family == "RedHat"
+
+    - name: Install required RedHat/Rocky packages on Frontend at {{inventory_hostname}}
+      become: true
+      ansible.builtin.package:
+        name: "{{ item }}"
+        state: latest
+      loop: "{{ frontend_redhat_packages }}"
+      when: ansible_os_family == "RedHat"
+
+    - name: Install required Debian/Ubuntu packages on Frontend at {{inventory_hostname}}
+      become: true
+      ansible.builtin.package:
+        name: "{{ item }}"
+        state: latest
+      loop: "{{ frontend_debian_packages }}"
+      when: ansible_os_family == "Debian"

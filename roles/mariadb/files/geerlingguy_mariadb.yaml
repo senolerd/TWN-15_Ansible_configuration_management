@@ -1,0 +1,40 @@
+- name: Creating MariaDB user and DB -- {{ project_name }}
+  hosts: "ec2_tags_{{ project_name }}_db"
+  vars_files:
+    - vars.yml
+    - secrets.yml
+  become: true
+  vars:
+    ansible_user: "{{ db_remote_user }}"
+    ansible_ssh_private_key_file: "~/{{ key_pair_name }}.pem"
+    mysql_daemon: mariadb
+    mysql_hide_passwords: true
+    mysql_root_password: "{{ db_root_pw }}"
+    mysql_bind_address: 0.0.0.0
+    mysql_databases:
+      - name: "{{ project_name }}"
+    mysql_users:
+      - name: "{{ project_name }}"
+        host: "%"
+        password: "{{ db_user_pw }}"
+        priv: "{{ project_name }}.*:ALL"
+  roles:
+    - role: geerlingguy.mysql
+      mysql_socket: /var/lib/mysql/mysql.sock
+      mysql_pid_file: /run/mariadb/mariadb.pid
+      mysql_log_error: /var/log/mariadb/mariadb.log
+      mysql_packages:
+        - mariadb-server
+        - mariadb-client-utils
+        - python3-PyMySQL
+        - python3-packaging
+      when: ansible_os_family == "RedHat"
+
+    - role: geerlingguy.mysql
+      mysql_socket: /var/run/mysqld/mysqld.sock
+      mysql_packages:
+        - mariadb-server
+        - mariadb-client
+        - python3-pymysql
+      when: ansible_os_family == "Debian"
+

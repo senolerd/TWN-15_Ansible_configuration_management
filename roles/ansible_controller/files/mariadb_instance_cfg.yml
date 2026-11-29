@@ -1,0 +1,22 @@
+- name: MariaDB server post provision
+  hosts: "ec2_tags_{{ project_name }}_db"
+  become: true
+  vars:
+    ansible_user: "{{ db_remote_user }}"
+    ansible_ssh_private_key_file: "~/{{ key_pair_name }}.pem"
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Setting up MariaDB hostname
+      command: hostnamectl hostname db
+
+    - name: Update repository cache on Debian/Ubuntu systems on MariaDB
+      ansible.builtin.apt:
+        update_cache: yes
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: Update repository cache on RedHat/CentOS systems on MariaDB
+      ansible.builtin.dnf:
+        update_cache: yes
+      when: ansible_os_family == "RedHat"

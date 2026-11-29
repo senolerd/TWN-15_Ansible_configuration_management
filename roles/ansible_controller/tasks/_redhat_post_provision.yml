@@ -1,0 +1,42 @@
+- name: Update repository cache on RedHat/CentOS systems on Ansible Controller
+  become: true
+  ansible.builtin.dnf:
+    update_cache: yes
+
+- name: Import EPEL 10 GPG key
+  become: true
+  ansible.builtin.rpm_key:
+    key: https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-10
+    state: present
+
+- name: Install EPEL on RedHat/Rocky at on Ansible Controller
+  become: true
+  ansible.builtin.dnf:
+    name: https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+    state: present
+
+# PetClinic's Gradle toolchain requires exactly JDK 17 (languageVersion=17).
+# RHEL 10 ships only JDK 21+, so JDK 17 comes from Adoptium (Temurin).
+- name: Add Eclipse Temurin 17
+  become: true
+  copy:
+    content: |
+      [Adoptium]
+      name=Adoptium
+      baseurl=https://packages.adoptium.net/artifactory/rpm/rhel/10/$basearch
+      enabled=1
+      gpgcheck=1
+    dest: /etc/yum.repos.d/adoptium.repo
+
+- name: Import Adoptium 10 GPG key for Eclipse Temurin 17
+  become: true
+  ansible.builtin.rpm_key:
+    key: https://packages.adoptium.net/artifactory/api/gpg/key/public
+    state: present
+
+- name: Install required RedHat/Rocky packages on Ansible Controller
+  become: true
+  ansible.builtin.package:
+    name: "{{ item }}"
+    state: latest
+  loop: "{{ ansible_controller_redhat_packages }}"
