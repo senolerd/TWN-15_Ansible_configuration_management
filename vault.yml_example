@@ -1,0 +1,3 @@
+# Change me then encrypt with ansible-vault encrypt vault.yml
+vault_db_root_password: change_me_then_encrypt_this_file_then_use_ask_vault_pass
+vault_db_user_password: change_me_then_encrypt_this_file_then_use_ask_vault_pass

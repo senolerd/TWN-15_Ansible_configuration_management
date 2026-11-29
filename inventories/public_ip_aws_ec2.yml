@@ -1,0 +1,22 @@
+plugin: amazon.aws.aws_ec2
+regions: [ us-east-1 ]
+hostnames:
+  - ip-address
+
+filters:
+  instance-state-name: running
+
+# grouping with ec2 tags of {project-name}{separator}{infra_role} pattern 
+# expected output is like;
+#
+# @all:
+#   |--@ungrouped:
+#   |--@aws_ec2:
+#   |  |--1.2.3.4
+#   |--@ec2_tags_dev_spring_petclinic_ansible_controller:
+#   |  |--1.2.3.4
+
+keyed_groups:
+  - key: ec2_tags.project ~ '_' ~ ec2_tags.infra_role 
+    prefix: ec2_tags
+    separator: "_"
