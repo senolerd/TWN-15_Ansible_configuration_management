@@ -1,6 +1,6 @@
 
 resource "aws_eks_cluster" "eks" {
-  name = "${var.project_name}"
+  name     = var.project_name
   role_arn = aws_iam_role.cluster_role.arn
   version  = var.k8s_version
   # version  = "1.36"
@@ -18,10 +18,10 @@ resource "aws_eks_cluster" "eks" {
   depends_on = [
     aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy,
   ]
-  tags = { 
+  tags = {
     "managedBy" : "terraform"
     "domain" = var.hosted_zone_name
-  }  
+  }
 }
 
 ###############################################################################################

@@ -3,7 +3,7 @@ resource "aws_eks_node_group" "ng1" {
   node_group_name = "ng-${aws_eks_cluster.eks.name}"
   node_role_arn   = aws_iam_role.role_for_nodegroup.arn
   subnet_ids      = var.private_subnets
-  instance_types  = [ var.instance_type ]
+  instance_types  = [var.instance_type]
 
   scaling_config {
     desired_size = 2
@@ -11,7 +11,7 @@ resource "aws_eks_node_group" "ng1" {
     min_size     = 1
   }
   region = var.region
-  
+
   update_config {
     max_unavailable = 1
   }
@@ -24,7 +24,7 @@ resource "aws_eks_node_group" "ng1" {
     aws_iam_role_policy_attachment.ng-role-AmazonEC2ContainerRegistryReadOnly,
     aws_eks_access_entry.eks_access_entry_for_whoami
   ]
-  tags = { 
+  tags = {
     "managedBy" : "terraform"
   }
 }
@@ -64,9 +64,9 @@ resource "aws_iam_role_policy_attachment" "ng-role-AmazonEC2ContainerRegistryRea
 ###############################################################################################
 
 # This IAM user (the IAM account used by Terraform now) access entry for EKS cluster
-  # EKS access entry and its role for the user whose access key is used for this Terraform config.
-  # Without this, EKS console looks so messy because this user doesn't have access to see
-  # whats going in that EKS cluster. 
+# EKS access entry and its role for the user whose access key is used for this Terraform config.
+# Without this, EKS console looks so messy because this user doesn't have access to see
+# whats going in that EKS cluster. 
 data "aws_caller_identity" "whoami" {}
 
 resource "aws_eks_access_entry" "eks_access_entry_for_whoami" {
@@ -76,7 +76,7 @@ resource "aws_eks_access_entry" "eks_access_entry_for_whoami" {
 }
 
 resource "aws_eks_access_policy_association" "eks_access_policy_association_to_whoami" {
-  depends_on = [ aws_eks_access_entry.eks_access_entry_for_whoami ]
+  depends_on    = [aws_eks_access_entry.eks_access_entry_for_whoami]
   cluster_name  = aws_eks_cluster.eks.name
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
   principal_arn = data.aws_caller_identity.whoami.arn
@@ -88,10 +88,10 @@ resource "aws_eks_access_policy_association" "eks_access_policy_association_to_w
 
 ###### coredns (Default for installing with EKS console normal mode)
 resource "aws_eks_addon" "coredns" {
-  depends_on = [ aws_eks_node_group.ng1 ]
-  cluster_name = aws_eks_cluster.eks.name
-  addon_name   = "coredns"
-  addon_version = data.aws_eks_addon_version.this["coredns"].version
+  depends_on                  = [aws_eks_node_group.ng1]
+  cluster_name                = aws_eks_cluster.eks.name
+  addon_name                  = "coredns"
+  addon_version               = data.aws_eks_addon_version.this["coredns"].version
   resolve_conflicts_on_update = "PRESERVE"
 }
 
@@ -103,7 +103,7 @@ resource "aws_eks_addon" "coredns" {
 resource "aws_iam_policy" "external-dns-policy" {
   name        = "ExternalDNSGatewayAPIPolicy-${aws_eks_cluster.eks.name}"
   description = "ExternalDNS access to Route53 records"
-  policy      = jsonencode({
+  policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
@@ -126,32 +126,32 @@ resource "aws_iam_policy" "external-dns-policy" {
 
 resource "aws_iam_role" "external-dns-role" {
   assume_role_policy = data.aws_iam_policy_document.pod_identity_trust.json
-  name = "external-dns-role-for-${aws_eks_cluster.eks.name}-external-dns"
+  name               = "external-dns-role-for-${aws_eks_cluster.eks.name}-external-dns"
 }
 
 resource "aws_iam_role_policy_attachment" "name" {
   policy_arn = aws_iam_policy.external-dns-policy.arn
-  role = aws_iam_role.external-dns-role.name
+  role       = aws_iam_role.external-dns-role.name
 }
 
 resource "aws_eks_addon" "external-dns" {
   cluster_name                = aws_eks_cluster.eks.name
   addon_name                  = "external-dns"
-  addon_version = data.aws_eks_addon_version.this["external-dns"].version
+  addon_version               = data.aws_eks_addon_version.this["external-dns"].version
   resolve_conflicts_on_update = "PRESERVE"
   pod_identity_association {
-    role_arn = aws_iam_role.external-dns-role.arn
+    role_arn        = aws_iam_role.external-dns-role.arn
     service_account = "external-dns"
   }
 
   configuration_values = jsonencode({
-    sources = [ "gateway-httproute" ]
-    domainFilters = [ var.hosted_zone_name]
+    sources       = ["gateway-httproute"]
+    domainFilters = [var.hosted_zone_name]
     #  "sync" (create/update/delete) or "upsert-only" (create/update only)
     # policy = "sync" 
   })
-  namespace_config { 
-    namespace = "external-dns" 
+  namespace_config {
+    namespace = "external-dns"
   }
 }
 

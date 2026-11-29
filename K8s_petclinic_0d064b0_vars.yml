@@ -20,7 +20,6 @@ builder_remote_user: ubuntu
 builder_ami: "ami-0d97d7f07b25dd693" #ubuntu
 # builder_remote_user: ec2-user
 # builder_ami: 'ami-038a727c6c8b5450a' #RH_10 
-builder_ports: [22]
 builder_instance_t: t2.small
 builder_debian_packages: [ "unzip", "openjdk-17-jdk-headless", "podman" ]
 builder_redhat_packages: [ "unzip", "java-17-openjdk-headless", podman ]

@@ -10,6 +10,6 @@
     AWS_REGION: "{{ region }}"
     K8S_AUTH_KUBECONFIG: "{{ k8s_config_path }}"
   roles:
-    - k8s # full workflow for K8s CI-CD role
+    - k8s # full workflow for K8s role
     
     
