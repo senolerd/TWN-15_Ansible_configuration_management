@@ -6,6 +6,8 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 - On EC2, Ansible bootstraps a **remote Ansible controller inside the VPC**. The controller reaches the private database host through a **dynamic EC2 inventory** and authenticates to AWS with an **IAM instance profile** instead of copied keys.
 - On EKS, Ansible orchestrates the whole chain: a temporary **build host**, an image in **ECR**, a **Terraform**-managed cluster, **Gateway API + AWS Load Balancer Controller** ingress, a pinned **Helm** database and a per-commit app deployment.
 
+**How it's used:** a vars file is a *deployment request*. It says which commit of which repo goes where (EC2 or EKS, which region, which sizes). Ansible does the rest. Deploying a new commit means writing a new vars file and running one command. Any CI system could make that call, but CI isn't the topic of this repo. See the [vars file reference](#vars-file-reference) for the full interface.
+
 > **Note for graders:** the bootcamp's `bootcamp-java-mysql-project` doesn't build as shipped (Gradle 4.10 wrapper with Spring Boot 3.2.1, `javax.*` imports, JUnit 4). This repo deploys the maintained Spring PetClinic instead, which exercises the same Java + MySQL-compatible database deployment.
 
 ## Technologies used
@@ -23,6 +25,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 - [Repository layout](#repository-layout)
 - [EC2 flow](#ec2-flow)
 - [EKS flow](#eks-flow)
+- [Vars file reference](#vars-file-reference)
 - [Getting started](#getting-started)
 - [Security notes](#security-notes)
 - [Known limitations / next steps](#known-limitations--next-steps)
@@ -30,7 +33,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 
 ## Architecture
 
-**EC2 flow** (`playbooks/CI-CD_over_EC2.yml`):
+**EC2 flow** (`playbooks/deploy_ec2.yml`):
 
 ```
  Workstation (ansible-playbook)
@@ -53,7 +56,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-**EKS flow** (`playbooks/CI-CD_over_K8s.yml`):
+**EKS flow** (`playbooks/deploy_eks.yml`):
 
 ```
  Workstation (ansible-playbook, localhost play)
@@ -76,8 +79,8 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 
 | Path | Purpose |
 |---|---|
-| `playbooks/CI-CD_over_EC2.yml` | EC2 flow: AWS infrastructure (play 1), then controller, database and app (play 2) |
-| `playbooks/CI-CD_over_K8s.yml` | EKS flow: one localhost play that runs the `k8s` role |
+| `playbooks/deploy_ec2.yml` | EC2 flow: AWS infrastructure (play 1), then controller, database and app (play 2) |
+| `playbooks/deploy_eks.yml` | EKS flow: one localhost play that runs the `k8s` role |
 | `roles/infrastructures/aws/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
 | `roles/ansible_controller/` | Turns the controller EC2 into an Ansible control node; its `files/` holds the nested playbooks that provision and configure the DB and frontend hosts |
 | `roles/mariadb/` | Runs `geerlingguy.mysql` from the controller against the private DB host |
@@ -152,6 +155,47 @@ All of it runs as a single localhost play: `AWS_REGION` and a per-project kubeco
 
 **One vars file per commit.** `app_version` lives in the vars file, and so does the namespace and hostname derived from it, so `K8s_petclinic_0d064b0_vars.yml` and `K8s_petclinic_500158f_vars.yml` deploy two versions side by side behind the same ALB, each under its own hostname.
 
+## Vars file reference
+
+The vars file is the tool's whole interface. The playbooks contain no environment-specific values. Copy an existing file, change the keys below, and run.
+
+**Both flows**
+
+| Key | Example | Meaning |
+|---|---|---|
+| `app_repo` | `https://github.com/spring-projects/spring-petclinic.git` | Git repository of the app |
+| `app_version` | `"500158f"` | Commit (or branch) to deploy. On EKS it is also the image tag, and part of the namespace and hostname |
+| `project_name` | `dev_spring_petclinic` | Prefix for every AWS resource and the `project` tag that inventory groups are built from. On EKS also the cluster name. **Underscores only, no hyphens** |
+| `region` | `us-east-1` | AWS region. On EC2 it's also written into both inventory files |
+| `vpc_cidr` | `10.0.0.0/16` | CIDR of the project VPC |
+| `project_subnets` | `[{name, cidr, is_public, az}, ...]` | Subnets to create. Hosts go into the first public or private one. EKS needs private subnets in at least two AZs |
+| `key_pair_name` | `devops-key` | Existing EC2 key pair, attached to every instance |
+| `private_key_path` | `~/devops.priv` | Local path to that key pair's private key |
+
+**EC2 flow only.** The same group of keys exists for each of the three hosts, with the prefix `ansible_controller_`, `frontend_` or `db_`:
+
+| Key suffix | Example | Meaning |
+|---|---|---|
+| `_ami` | `ami-09303e6f355e49ec1` | AMI. Ubuntu and RHEL 10 are both supported |
+| `_remote_user` | `ec2-user` / `ubuntu` | SSH user of that AMI |
+| `_instance_t` | `t2.micro` | Instance type. The controller's IAM policy only allows launching the `frontend_` and `db_` types |
+| `_ports` | `[8080]` | Ports opened to that host's allowed source (controller: workstation IP; frontend: internet; DB: frontend's security group) |
+| `_debian_packages` / `_redhat_packages` | `["java-21-openjdk-headless"]` | Packages installed on that OS family (controller and frontend) |
+
+**EKS flow only**
+
+| Key | Example | Meaning |
+|---|---|---|
+| `ecr_repo` | `petclinic` | ECR repository. The builder's IAM policy can push only here |
+| `builder_ami`, `builder_remote_user`, `builder_instance_t` | `ami-0d97d7f07b25dd693`, `ubuntu`, `t2.small` | Temporary build host |
+| `builder_debian_packages` / `builder_redhat_packages` | `["unzip", "openjdk-17-jdk-headless", "podman"]` | Build tools on the builder |
+| `k8s_version` | `"1.35"` | EKS version. Add-on versions are derived from it |
+| `worker_ec2_type` | `t3.medium` | Node group instance type |
+| `route53_domain` | `example.com` | Hosted zone for ExternalDNS. Needs a matching ACM certificate for `*.<domain>`. The app is served at `petclinic-<app_version>.<domain>` |
+| `app_namespace` | `petclinic` | Namespace prefix: `<app_namespace>-commit-<app_version>` |
+
+**Secrets** come from a separate file (`vault.yml`, see [Secrets](#secrets)), never from the vars file: `vault_db_root_password` and `vault_db_user_password`.
+
 ## Getting started
 
 ### Prerequisites
@@ -178,10 +222,10 @@ ansible-vault encrypt vault.yml
 # EC2 flow: the vars file is passed by name because it is also copied to the controller
 ansible-playbook -i inventories/public_ip_aws_ec2.yml \
   -e ext_vars_file=EC2_dev_petclinic_vars.yml \
-  playbooks/CI-CD_over_EC2.yml --ask-vault-pass
+  playbooks/deploy_ec2.yml --ask-vault-pass
 
 # EKS flow: one vars file per app commit
-ansible-playbook playbooks/CI-CD_over_K8s.yml \
+ansible-playbook playbooks/deploy_eks.yml \
   -e @K8s_petclinic_0d064b0_vars.yml --ask-vault-pass
 ```
 
