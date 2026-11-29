@@ -1,0 +1,14 @@
+- name: IAM role + instance profile for Ansible Controller
+  amazon.aws.iam_role:
+    name: "{{ project_name }}_controller_role"
+    assume_role_policy_document: "{{ lookup('file', 'ec2-trust-policy.json') }}"
+    create_instance_profile: true   # creates an instance profile with the same name
+    state: present
+
+- name: Permissions for Ansible Controller role
+  amazon.aws.iam_policy:
+    iam_type: role
+    iam_name: "{{ project_name }}_controller_role"
+    policy_name: controller-permissions
+    policy_json: "{{ lookup('template', 'controller-policy.json.j2') }}"
+    state: present

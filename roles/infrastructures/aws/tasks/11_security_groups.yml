@@ -1,0 +1,73 @@
+
+- name: Ansible Controller Security group
+  amazon.aws.ec2_security_group:
+    name: "{{ project_name }}-ansible-controller-access"
+    region: "{{ region }}"
+    description: Access control for Ansible Controller server
+    vpc_id: "{{ vpc_reg.vpc.id }}"
+    rules:
+      - proto: tcp
+        ports: "{{ ansible_controller_ports }}"
+        cidr_ip: "{{ public_ip_response.json.ip }}/32"
+        rule_desc: access to Ansible controller from Infra Provisioner ip
+    rules_egress:
+      - proto: all
+        cidr_ip: 0.0.0.0/0
+    tags:
+      createdby: ansible
+      Name: "{{ project_name }}-ansible-controller-access"
+      ansible_role: infra
+      project: "{{ project_name }}"
+  register: ansible_controller_sg_reg
+
+- name: Security group for Java frontend
+  amazon.aws.ec2_security_group:
+    name: "{{ project_name }}-frontend-access"
+    region: "{{ region }}"
+    description: Access control for web server
+    vpc_id: "{{ vpc_reg.vpc.id }}"
+    rules:
+      - proto: tcp
+        ports: "{{ frontend_ports }}"
+        cidr_ip: 0.0.0.0/0
+        rule_desc: access to web server
+      - proto: tcp
+        ports: 22
+        group_id: "{{ ansible_controller_sg_reg.group_id }}"
+        rule_desc: SSH access for Ansible Controller to Frontend
+    rules_egress:
+      - proto: all
+        cidr_ip: 0.0.0.0/0
+    tags:
+      createdby: ansible
+      Name: "{{ project_name }}-frontend-access"
+      ansible_role: infra
+      project: "{{ project_name }}"
+  register: frontend_sg_reg
+
+- name: Database Security group 
+  amazon.aws.ec2_security_group:
+    name: "{{ project_name }}-db-access"
+    region: "{{ region }}"
+    description: Access control for database server
+    vpc_id: "{{ vpc_reg.vpc.id }}"
+    rules:
+      - proto: tcp
+        ports: "{{ db_ports }}"
+        group_id: "{{ frontend_sg_reg.group_id }}"
+        rule_desc: access to db server
+      - proto: tcp
+        ports: 22
+        group_id: "{{ ansible_controller_sg_reg.group_id }}"
+        rule_desc: SSH access for Ansible Controller
+    rules_egress:
+      - proto: all
+        cidr_ip: 0.0.0.0/0
+    tags:
+      createdby: ansible
+      Name: "{{ project_name }}-db-access"
+      ansible_role: infra
+      project: "{{ project_name }}"
+  register: db_sg_reg
+
+

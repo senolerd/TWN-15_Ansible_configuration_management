@@ -1,0 +1,40 @@
+- name: Create Ansible Controller EC2 instance
+  amazon.aws.ec2_instance:
+    region: "{{ region }}"
+    key_name: "{{ key_pair_name }}"
+    vpc_subnet_id: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') | list | first}}"
+    instance_type: "{{ ansible_controller_instance_t }}"
+    security_group: "{{ ansible_controller_sg_reg.group_id }}"
+    network_interfaces:
+      - assign_public_ip: true
+    image_id: "{{ ansible_controller_ami }}"
+    iam_instance_profile: "{{ project_name }}_controller_role"
+    metadata_options:
+      http_tokens: required # IMDSv2 only
+      http_put_response_hop_limit: 1 
+    tags:
+      createdby: ansible
+      Name: "{{ project_name }}_ansible_controller"
+      ansible_role: infra
+      infra_role: ansible_controller
+      project: "{{ project_name }}"
+  register: ansible_instance_reg
+  retries: 5
+  delay: 10
+  until: ansible_instance_reg is succeeded
+
+- set_fact:
+    ansible_controller_public_ip: "{{ansible_instance_reg.instances[0].public_ip_address}}"
+
+- debug: msg="Ansible Controller IP {{ansible_instance_reg.instances[0].public_ip_address}}"
+
+- name: Wait SSH port response from Ansible Controller instance 
+  ansible.builtin.wait_for:
+    host: "{{ansible_instance_reg.instances[0].public_ip_address}}"
+    port: 22
+    delay: 10
+  delegate_to: localhost
+
+- name: Refresh inventory at runtime
+  ansible.builtin.meta: refresh_inventory 
+

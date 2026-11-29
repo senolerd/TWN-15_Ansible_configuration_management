@@ -1,0 +1,70 @@
+- name: Create a VPC
+  amazon.aws.ec2_vpc_net:
+    name: "{{ project_name }}"
+    cidr_block: "{{ vpc_cidr }}"
+    region: "{{ region }}"
+    dns_support: true
+    dns_hostnames: true
+    tags:
+      createdby: ansible
+      ansible_role: infra
+      project: "{{ project_name }}"
+    state: present
+  register: vpc_reg
+
+- name: Create subnets
+  amazon.aws.ec2_vpc_subnet:
+    state: present
+    vpc_id: "{{ vpc_reg.vpc.id }}"
+    region: "{{ region }}"
+    cidr: "{{ item.cidr }}"
+    az: "{{ item.az }}"
+    map_public: "{{ item.is_public | ternary( true, false) }}"
+    tags:
+      Name: "{{project_name}}-{{item.name}}"
+      project: "{{ project_name }}"
+      createdby: ansible
+      ansible_role: infra
+      is_public: "{{ item.is_public | ternary( true, false) }}"
+      kubernetes.io/role/elb: "{{ item.is_public | ternary( '1', '0') }}"
+  loop: "{{ project_subnets }}" 
+- amazon.aws.ec2_vpc_subnet_info:
+    region: "{{region}}"
+    filters:
+      vpc-id: "{{ vpc_reg.vpc.id }}"
+  register: all_subnets_reg
+
+# - pause: seconds=100000
+
+- name: Internet Gateway
+  amazon.aws.ec2_vpc_igw:
+    vpc_id: "{{vpc_reg.vpc.id}}"
+    region: "{{ region }}"
+    state: present
+    tags:
+      Name: "{{ project_name }}-IGW"
+      project: "{{ project_name }}"
+      createdby: ansible
+      ansible_role: infra
+  register: igw_reg
+
+- name: Route table with Internet GW for public subnet
+  amazon.aws.ec2_vpc_route_table:
+    vpc_id: "{{ vpc_reg.vpc.id }}"
+    region: "{{ region }}"
+    tags:
+      Name: "{{ project_name }}-public-RTB"
+      project: "{{ project_name }}"
+      ansible_role: infra
+    subnets: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') }}"
+    routes:
+      - dest: 0.0.0.0/0
+        gateway_id: "{{ igw_reg.gateway_id }}"
+  register: route_table_public_reg
+
+- name: Get public IP via URI module (like MyIP)
+  ansible.builtin.uri:
+    url: https://api.ipify.org?format=json
+    method: GET
+  register: public_ip_response
+
