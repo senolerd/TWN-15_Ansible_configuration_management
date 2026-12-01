@@ -1,4 +1,4 @@
-- name: Git checkout on remote Ansible Controller
+- name: Git checkout on remote Ansible Controller ({{ project_name }})
   ansible.builtin.git:
     repo: "{{ app_repo }}"
     dest: "{{ app_dir }}"
@@ -10,30 +10,30 @@
     jar_file_name: "{{ project_name }}-{{ checkout_reg.after[:7] }}.jar"
     cacheable: true
 
-- name: Building Java maven app on remote Ansible Controller
+- name: Building Java maven app on remote Ansible Controller ({{ project_name }})
   command: ./gradlew build
   args:
     chdir: "{{ app_dir }}"
 
-- name: Jar file select on remote Ansible Controller
+- name: Jar file select on remote Ansible Controller ({{ project_name }})
   shell: find * -type f -name '*SNAPSHOT.jar'
   args:
     chdir: "{{ app_build_dir }}"
   register: jar_file_reg
 
-- name: Rename Jar file on remote Ansible Controller
+- name: Rename Jar file on remote Ansible Controller ({{ project_name }})
   command: mv {{ jar_file_reg.stdout }} {{ jar_file_name }}
   args:
     chdir: "{{ app_build_dir }}"
 
-- name: Copy deployment playbook to remote Ansible Controller
+- name: Copy deployment playbook to remote Ansible Controller ({{ project_name }})
   copy: 
     src: "{{ item }}"
     dest: ~/
   loop:
     - files/deploy_java_app.yml
 
-- name: Nested runs on the controller for Java Server
+- name: Nested runs on the controller for Java Server ({{ project_name }})
   block:
     - name: Run Java deployment playbook on remote Ansible Controller
       command: > 
@@ -50,12 +50,12 @@
     - ansible.builtin.fail:
         msg: "'{{ ansible_failed_task.name }}' failed, see output above"
 
-- name: Delete private SSH key later from Ansible Controller
+- name: Delete private SSH key later from Ansible Controller ({{ project_name }})
   file: 
     path: "~/{{key_pair_name}}.pem"
     state: absent
 
-- name: Delete secret file after deploys
+- name: Delete secret file after deploys ({{ project_name }})
   file:
     path: ~/secrets.yml
     state: absent
@@ -77,7 +77,7 @@
       "tag:infra_role": ansible_controller
   register: ansible_instances
 
-- name: Waiting for Java app is answering for its port 
+- name: Waiting for Java app is answering for its port ({{ project_name }})
   ansible.builtin.uri:
     url: http://{{frontend_instances.instances[0].public_ip_address}}:8080
     status_code: 200

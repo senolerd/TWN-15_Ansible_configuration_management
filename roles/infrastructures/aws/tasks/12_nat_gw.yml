@@ -1,4 +1,4 @@
-- name: Nat GW for private subnet  (takes time!).
+- name: Create Nat GW for private subnet (takes time!) ({{ project_name }})
   amazon.aws.ec2_vpc_nat_gateway:
     subnet_id: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') | list | first}}"
     region: "{{ region }}"
@@ -11,7 +11,7 @@
       project: "{{project_name}}"
   register: nat_gateway_reg
 
-- name: Route table with NAT-GW for private subnet
+- name: Create Route Table with NAT-GW for private subnet ({{ project_name }})
   amazon.aws.ec2_vpc_route_table:
     vpc_id: "{{vpc_reg.vpc.id}}"
     region: "{{ region }}"

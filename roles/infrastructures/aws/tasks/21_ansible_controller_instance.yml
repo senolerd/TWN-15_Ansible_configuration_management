@@ -1,4 +1,4 @@
-- name: Create Ansible Controller EC2 instance
+- name: Create Ansible Controller EC2 instance ({{ project_name }})
   amazon.aws.ec2_instance:
     region: "{{ region }}"
     key_name: "{{ key_pair_name }}"
@@ -28,13 +28,13 @@
 
 - debug: msg="Ansible Controller IP {{ansible_instance_reg.instances[0].public_ip_address}}"
 
-- name: Wait SSH port response from Ansible Controller instance 
+- name: Wait SSH port response from Ansible Controller instance ({{ project_name }})
   ansible.builtin.wait_for:
     host: "{{ansible_instance_reg.instances[0].public_ip_address}}"
     port: 22
     delay: 10
   delegate_to: localhost
 
-- name: Refresh inventory at runtime
+- name: Refresh inventory at runtime ({{ project_name }})
   ansible.builtin.meta: refresh_inventory 
 

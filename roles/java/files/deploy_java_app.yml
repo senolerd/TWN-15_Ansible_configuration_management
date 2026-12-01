@@ -1,4 +1,4 @@
-- name: Deploying Application Jar on Java frontend instance -- {{ jar_file_name }} --
+- name: Deploying Application Jar on Java frontend instance -- {{ jar_file_name }} -- ({{ project_name }})
   hosts: "ec2_tags_{{ project_name }}_frontend"
   vars_files:
     - vars.yml
@@ -8,18 +8,18 @@
     ansible_ssh_private_key_file: "~/{{ key_pair_name }}.pem"
     db_host: "{{ hostvars[groups['ec2_tags_' ~ project_name ~ '_db'] | first].private_ip_address }}"
   tasks:
-    - name: Copy built jar to frontend
+    - name: Copy built jar to frontend ({{ project_name }})
       copy: 
         src: "{{ app_build_dir }}/{{ jar_file_name }}"
         dest: "{{ jar_file_name }}"
 
-    - name: Create/change symbolic link 
+    - name: Create/change symbolic link ({{ project_name }})
       ansible.builtin.file:
         src: "{{ jar_file_name }}"
         dest: app.jar
         state: link
 
-    - name: App secrets file (root only)
+    - name: App secrets file (root only) ({{ project_name }})
       become: true
       ansible.builtin.copy:
         dest: /etc/{{ project_name }}.env
@@ -34,7 +34,7 @@
           SPRING_DATASOURCE_URL="jdbc:mysql://{{ db_host }}:3306/{{ project_name }}?useSSL=false&allowPublicKeyRetrieval=true"
       no_log: true
 
-    - name: Create systemd service unit file
+    - name: Create systemd service unit file ({{ project_name }})
       become: true
       ansible.builtin.copy:
         dest: /etc/systemd/system/{{ project_name }}.service
@@ -56,7 +56,7 @@
           [Install]
           WantedBy=multi-user.target
       
-    - name: Ensure Java App is started and enabled on boot
+    - name: Ensure Java App is started and enabled on boot ({{ project_name }})
       become: true
       ansible.builtin.systemd_service:
         name: "{{ project_name }}"

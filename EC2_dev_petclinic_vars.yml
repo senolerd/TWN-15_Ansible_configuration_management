@@ -41,4 +41,3 @@ ansible_controller_ports: [22]
 ansible_controller_instance_t: t2.small
 ansible_controller_debian_packages: [ "ansible", "unzip", "python3-boto3", "openjdk-17-jdk-headless" ]
 ansible_controller_redhat_packages: [ "ansible-core", "unzip", "python3-boto3", "temurin-17-jdk" ]
-

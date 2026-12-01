@@ -1,4 +1,4 @@
-- name: Create a VPC
+- name: Create a VPC ({{ project_name }})
   amazon.aws.ec2_vpc_net:
     name: "{{ project_name }}"
     cidr_block: "{{ vpc_cidr }}"
@@ -12,7 +12,7 @@
     state: present
   register: vpc_reg
 
-- name: Create subnets
+- name: Create subnets ({{ project_name }})
   amazon.aws.ec2_vpc_subnet:
     state: present
     vpc_id: "{{ vpc_reg.vpc.id }}"
@@ -28,6 +28,7 @@
       is_public: "{{ item.is_public | ternary( true, false) }}"
       kubernetes.io/role/elb: "{{ item.is_public | ternary( '1', '0') }}"
   loop: "{{ project_subnets }}" 
+  
 - amazon.aws.ec2_vpc_subnet_info:
     region: "{{region}}"
     filters:
@@ -36,7 +37,7 @@
 
 # - pause: seconds=100000
 
-- name: Internet Gateway
+- name: Create Internet Gateway ({{ project_name }})
   amazon.aws.ec2_vpc_igw:
     vpc_id: "{{vpc_reg.vpc.id}}"
     region: "{{ region }}"
@@ -48,7 +49,7 @@
       ansible_role: infra
   register: igw_reg
 
-- name: Route table with Internet GW for public subnet
+- name: Create Route table with Internet GW for public subnet ({{ project_name }})
   amazon.aws.ec2_vpc_route_table:
     vpc_id: "{{ vpc_reg.vpc.id }}"
     region: "{{ region }}"
@@ -62,7 +63,7 @@
         gateway_id: "{{ igw_reg.gateway_id }}"
   register: route_table_public_reg
 
-- name: Get public IP via URI module (like MyIP)
+- name: Get public IP via URI module (like MyIP) ({{ project_name }})
   ansible.builtin.uri:
     url: https://api.ipify.org?format=json
     method: GET

@@ -1,4 +1,4 @@
-- name: Java server post provision
+- name: Java server post provision ({{ project_name }})
   hosts: "ec2_tags_{{ project_name }}_frontend"
   become: true
   vars:

@@ -1,4 +1,4 @@
-- name: Java app server creation
+- name: Java app server creation ({{ project_name }})
   hosts: localhost
   connection: local
   vars_files:
@@ -22,7 +22,7 @@
           vpc-id: "{{ vpc_reg.vpcs[0].vpc_id }}"
       register: all_sec_grps
 
-    - name: Create Java frontend instance
+    - name: Create Java frontend instance ({{ project_name }})
       amazon.aws.ec2_instance:
         region: "{{ region }}"
         key_name: "{{ key_pair_name }}"
@@ -41,7 +41,7 @@
       register: frontend_instance_reg
 
 
-    - name: Wait SSH port response from Java frontend instance
+    - name: Wait SSH port response from Java frontend instance ({{ project_name }})
       ansible.builtin.wait_for:
         host: "{{ frontend_instance_reg.instances[0].private_ip_address }}"
         port: 22

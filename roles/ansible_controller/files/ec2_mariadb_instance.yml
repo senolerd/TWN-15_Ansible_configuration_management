@@ -1,4 +1,4 @@
-- name: MariaDB server creation
+- name: MariaDB server creation ({{ project_name }})
   hosts: localhost
   connection: local
   vars_files:
@@ -24,7 +24,7 @@
           "tag:project": "{{ project_name }}"        
       register: all_sec_grps
 
-    - name: Create MariaDB instance
+    - name: Create MariaDB instance ({{ project_name }})
       amazon.aws.ec2_instance:
         region: "{{ region }}"
         key_name: "{{ key_pair_name }}"
@@ -40,7 +40,7 @@
           project: "{{project_name}}"
       register: db_instance_reg
 
-    - name: Wait SSH port response from MariaDB instance
+    - name: Wait SSH port response from MariaDB instance ({{ project_name }})
       ansible.builtin.wait_for:
         host: "{{ db_instance_reg.instances[0].private_ip_address }}"
         port: 22

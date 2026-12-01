@@ -1,5 +1,5 @@
 
-- name: Ansible Controller Security group
+- name: Create Ansible Controller Security group ({{ project_name }})
   amazon.aws.ec2_security_group:
     name: "{{ project_name }}-ansible-controller-access"
     region: "{{ region }}"
@@ -20,7 +20,7 @@
       project: "{{ project_name }}"
   register: ansible_controller_sg_reg
 
-- name: Security group for Java frontend
+- name: Create Security Group for Java frontend ({{ project_name }})
   amazon.aws.ec2_security_group:
     name: "{{ project_name }}-frontend-access"
     region: "{{ region }}"
@@ -45,7 +45,7 @@
       project: "{{ project_name }}"
   register: frontend_sg_reg
 
-- name: Database Security group 
+- name: Create Database Security group ({{ project_name }})
   amazon.aws.ec2_security_group:
     name: "{{ project_name }}-db-access"
     region: "{{ region }}"

@@ -1,4 +1,4 @@
-- name: MariaDB server post provision
+- name: MariaDB server post provision ({{ project_name }})
   hosts: "ec2_tags_{{ project_name }}_db"
   become: true
   vars:

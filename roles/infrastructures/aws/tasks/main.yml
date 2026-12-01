@@ -1,9 +1,10 @@
-- name: AWS Whoami for checking credentials
+## Credential existence check ########################
+- name: AWS Whoami for checking credentials ({{ project_name }})
   amazon.aws.aws_caller_info:
   register: caller_info_reg
   ignore_errors: true
 
-- name: Message is there is AWS login problem
+- name: Message is there is AWS login problem ({{ project_name }})
   debug: 
     msg:
       - "***************************************"
@@ -11,29 +12,28 @@
       - "***************************************"
   when: caller_info_reg.failed
 
-######################################################
-
 - name: Break the play if there is AWS login problem 
   ansible.builtin.meta: end_host
   when: caller_info_reg.failed
+######################################################
 
-- name: Create AWS EC2 resources (VPC, subnets, RTB)
+- name: Create AWS EC2 resources (VPC, subnets, RTB) ({{ project_name }})
   import_tasks:
-    file: tasks/10-aws-ec2-network.yml
+    file: tasks/10-aws-ec2-network.yml 
 
-- name: Create Security Groups
+- name: Create Security Groups ({{ project_name }})
   import_tasks:
     file: tasks/11_security_groups.yml
 
-- name: Create Nat GW for private subnets
+- name: Create Nat GW for private subnets ({{ project_name }})
   import_tasks:
     file: tasks/12_nat_gw.yml
 
-- name: Create EC2 Ansible Controller instance role and profile
+- name: Create EC2 Ansible Controller instance role and profile ({{ project_name }})
   import_tasks:
     file: tasks/20_controller_iam_profile.yml
 
-- name: Create EC2 Ansible Controller instance
+- name: Create EC2 Ansible Controller instance ({{ project_name }})
   import_tasks:
     file: tasks/21_ansible_controller_instance.yml
 
