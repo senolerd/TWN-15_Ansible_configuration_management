@@ -1,0 +1,125 @@
+- name: Find VPC of the deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_net_info:
+    filters:
+      "tag:Name": "{{ project_name }}"
+  register: vpc_net_info_reg
+
+## Delete instances ############################
+- name: Find instances for the deployment ({{ project_name }})
+  amazon.aws.ec2_instance_info:
+    region: "{{ region }}"
+    filters:
+      "tag:project": "{{ project_name }}"
+      instance-state-name: [pending, running, stopping, stopped]
+  register: instances_info_reg
+
+- name: Delete EC2 instances of deployment ({{ project_name }})
+  amazon.aws.ec2_instance:
+    region: "{{ region }}"
+    state: absent
+    instance_ids: "{{ instances_info_reg.instances | map(attribute='instance_id') }}" 
+  when: (instances_info_reg.instances | length) > 0
+
+## Delete Nat GW ############################
+- name: Find Nat GW of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_nat_gateway_info:
+    region: "{{ region }}"
+    filters:
+      "tag:project": "{{ project_name }}"
+      state: ['available']
+  register: natgw_info_reg
+    
+- name: Delete Nat GW of deployment (takes time due to releasing ip), ({{ project_name }})
+  amazon.aws.ec2_vpc_nat_gateway:
+    state: absent
+    region: "{{ region }}"
+    wait: true
+    nat_gateway_id: "{{ (natgw_info_reg.result | map(attribute='nat_gateway_id'))[0] }}"
+    release_eip: true
+  when: (natgw_info_reg.result|length) > 0
+
+## Delete Internet GW ############################
+- name: Find Internet GW of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_igw_info:
+    region: "{{ region }}"
+    filters:
+      "tag:project": "{{ project_name }}"
+  register: igw_info_reg
+
+- name: Delete Internet GW of deployment  ({{ project_name }})
+  amazon.aws.ec2_vpc_igw:
+    state: absent
+    region: "{{ region }}"
+    internet_gateway_id: "{{ (igw_info_reg.internet_gateways | map(attribute='internet_gateway_id'))[0] }}"
+  when: (igw_info_reg.internet_gateways | length) > 0
+
+## Delete Roles ############################
+- name: Delete remote Ansible Controller role with ec2 profile ({{ project_name }})
+  amazon.aws.iam_role:
+    name: "{{ project_name }}_controller_role"
+    delete_instance_profile: true
+    state: absent
+
+## Delete Security groups ############################
+- name: Find Security Groups of deployment ({{ project_name }})
+  amazon.aws.ec2_security_group_info:
+    region: "{{ region }}"
+    filters:
+      "tag:project": "{{ project_name }}"
+  register: security_group_info_reg
+
+- name: Removing Security Groups Rules of deployment ({{ project_name }})
+  amazon.aws.ec2_security_group:
+    vpc_id: "{{ item.vpc_id }}"
+    name: "{{ item.group_name }}"
+    description: ""
+    state: present
+    rules: []
+    rules_egress: []
+  loop: "{{ security_group_info_reg.security_groups  }}"
+  
+- name: Delete Security Groups of deployment ({{ project_name }})
+  amazon.aws.ec2_security_group:
+    name: "{{ item.group_name }}"
+    group_id: "{{ item.group_id }}"
+    state: absent
+  loop: "{{ security_group_info_reg.security_groups  }}"
+
+## Delete Subnets ############################
+- name: Find Subnets of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_subnet_info:
+    region: "{{ region }}"
+    filters:
+      "tag:project": "{{ project_name }}"
+  register: vpc_subnet_info_reg
+
+- name: Delete Subnets of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_subnet:
+    state: absent
+    vpc_id: "{{ item.vpc_id }}"
+    cidr: "{{ item.cidr_block }}"
+  loop: "{{ vpc_subnet_info_reg.subnets | list }}"
+
+## Delete Route Tables ############################
+- name: Find Route Table of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_route_table_info:
+    region: "{{ region }}"
+    filters:
+      "tag:project": "{{ project_name }}"
+  register: route_table_info_reg
+
+- name: Delete Route Table of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_route_table:
+    vpc_id: "{{ item.vpc_id }}"
+    region: "{{ region }}"
+    route_table_id: "{{ item.route_table_id }}"
+    lookup: id
+    state: absent
+  loop: "{{ route_table_info_reg.route_tables }}"
+
+## Delete VPC ############################
+- name: Delete VPC of deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_net:
+    vpc_id: "{{ vpc_net_info_reg.vpcs[0].vpc_id }}"
+    state: absent
+  when: (vpc_net_info_reg.vpcs | length) > 0

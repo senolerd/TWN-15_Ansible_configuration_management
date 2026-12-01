@@ -1,0 +1,21 @@
+- name: Destroy EC2 deployment {{ project_name }}
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ playbook_dir }}/../{{ ext_vars_file }}"
+  environment:
+    AWS_REGION: "{{ region }}"
+  pre_tasks:
+    - name: Confirm destruction
+      ansible.builtin.pause:
+        prompt: "Type '{{ project_name }}' to destroy every resource tagged with it"
+      register: confirm_reg
+    - ansible.builtin.assert:
+        that: confirm_reg.user_input == project_name
+        fail_msg: "Aborted: input did not match project_name"
+  tasks:
+    - name: Destroy everything tagged project={{ project_name }}
+      ansible.builtin.import_role:
+        name: infrastructures/aws
+        tasks_from: 99_delete_infra.yml

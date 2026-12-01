@@ -81,6 +81,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 |---|---|
 | `playbooks/deploy_ec2.yml` | EC2 flow: AWS infrastructure (play 1), then controller, database and app (play 2) |
 | `playbooks/deploy_eks.yml` | EKS flow: one localhost play that runs the `k8s` role |
+| `playbooks/destroy_ec2.yml` | Tears down an EC2 deployment: everything tagged `project=<project_name>`, in dependency order |
 | `roles/infrastructures/aws/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
 | `roles/ansible_controller/` | Turns the controller EC2 into an Ansible control node; its `files/` holds the nested playbooks that provision and configure the DB and frontend hosts |
 | `roles/mariadb/` | Runs `geerlingguy.mysql` from the controller against the private DB host |
@@ -229,7 +230,13 @@ ansible-playbook -i inventories/public_ip_aws_ec2.yml \
 # EKS flow: one vars file per app commit
 ansible-playbook playbooks/deploy_eks.yml \
   -e @K8s_petclinic_0d064b0_vars.yml --ask-vault-pass
+
+# Destroy an EC2 deployment: same vars file, safe to re-run
+ansible-playbook playbooks/destroy_ec2.yml \
+  -e ext_vars_file=EC2_dev_petclinic_vars.yml
 ```
+
+The EC2 teardown removes resources in dependency order: instances, NAT gateway (and its Elastic IP), internet gateway, controller IAM role, security groups, subnets, route tables, VPC.
 
 ### What to edit first
 
@@ -256,7 +263,7 @@ ansible-playbook playbooks/deploy_eks.yml \
 
 ## Known limitations / next steps
 
-- **No teardown playbook.** Resources are removed by hand, or by `terraform destroy` for the cluster.
+- **No EKS teardown playbook yet.** The EC2 flow has `destroy_ec2.yml`; the EKS cluster is removed with `terraform destroy`, and the builder, ECR repository and network by hand.
 - **If a run fails midway**, the SSH key and `secrets.yml` stay on the controller (owner-only) until the next successful run.
 - **MariaDB on EKS** is a single pod without persistence, so data is lost when the pod restarts. That's fine for a demo, not for production.
 - **The builder EC2 is kept after the build.**
