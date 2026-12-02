@@ -80,14 +80,14 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 | Path | Purpose |
 |---|---|
 | `playbooks/deploy_ec2.yml` | EC2 flow: AWS infrastructure (play 1), then controller, database and app (play 2) |
-| `playbooks/deploy_eks.yml` | EKS flow: one localhost play that runs the `k8s` role |
+| `playbooks/deploy_eks.yml` | EKS flow: one localhost play that runs the `eks` role |
 | `playbooks/destroy_ec2.yml` | Tears down an EC2 deployment: everything tagged `project=<project_name>`, in dependency order |
 | `roles/infrastructures/aws/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
 | `roles/ansible_controller/` | Turns the controller EC2 into an Ansible control node; its `files/` holds the nested playbooks that provision and configure the DB and frontend hosts |
 | `roles/mariadb/` | Runs `geerlingguy.mysql` from the controller against the private DB host |
 | `roles/java/` | Builds PetClinic on the controller and deploys it to the frontend as a systemd service |
-| `roles/k8s/` | EKS flow: builder host, image build/push, Terraform, Gateway API/LBC, MariaDB, app |
-| `roles/k8s/files/k8s-iac-terraform/` | Terraform for the EKS cluster, add-ons, node group, LBC and ExternalDNS IAM |
+| `roles/eks/` | EKS flow: builder host, image build/push, Terraform, Gateway API/LBC, MariaDB, app |
+| `roles/eks/files/eks-iac-terraform/` | Terraform for the EKS cluster, add-ons, node group, LBC and ExternalDNS IAM |
 | `inventories/` | `aws_ec2` dynamic inventories: public IPs (workstation → controller) and private IPs (controller → DB/frontend) |
 | `EC2_dev_petclinic_vars.yml` | Vars file for the EC2 flow (region, subnets, AMIs, instance types, packages, app commit) |
 | `K8s_petclinic_<commit>_vars.yml` | One vars file per deployed app commit for the EKS flow |
@@ -104,7 +104,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 | `exercises/10-Nexus_artifactory_install_tarball/` | Install or upgrade Nexus Repository Manager 3 from the tarball |
 | `exercises/20-Podman_over_EC2/` | Pull a private OCI image and run it in a Podman pod on EC2 |
 | `exercises/30-Terraform_Ansible_EC2_Podman/` | Terraform provisions EC2, then hands off to Ansible via `local-exec` |
-| `exercises/40-Terraform_Eks_Ansible_Platform/` | Unfinished: early EKS platform attempt; its ideas continue in `roles/k8s/` |
+| `exercises/40-Terraform_Eks_Ansible_Platform/` | Unfinished: early EKS platform attempt; its ideas continue in `roles/eks/` |
 | `exercises/50-Ansible_integration_in_Jenkins/` | Jenkins hands the job to an Ansible control node that uses a dynamic EC2 inventory: the pattern the EC2 flow builds on |
 
 ## EC2 flow
@@ -149,6 +149,7 @@ All of it runs as a single localhost play: `AWS_REGION` and a per-project kubeco
    - Add-ons: VPC CNI with prefix delegation, kube-proxy, CoreDNS, the Pod Identity agent and ExternalDNS. Their versions are resolved from `k8s_version` with the `aws_eks_addon_version` data source.
    - A managed node group, and an access entry that makes the caller cluster admin.
    - Pod Identity roles for the VPC CNI, the LBC and ExternalDNS.
+   - ExternalDNS runs with `policy: sync` and `txtOwnerId` set to the project name, so it only changes or deletes Route 53 records its own cluster created.
 5. **Ingress:**
    - Gateway API CRDs (standard channel v1.7.0, installed only if missing).
    - The AWS Load Balancer Controller via Helm.
@@ -196,6 +197,7 @@ The vars file is the tool's whole interface. The playbooks contain no environmen
 | `worker_ec2_type` | `t3.medium` | Node group instance type |
 | `route53_domain` | `example.com` | Hosted zone for ExternalDNS. Needs a matching ACM certificate for `*.<domain>`. The app is served at `petclinic-<app_version>.<domain>` |
 | `app_namespace` | `petclinic` | Namespace prefix: `<app_namespace>-commit-<app_version>` |
+| `kube_config_dir` | `~/.kube` | Where the per-project kubeconfig is written (`<kube_config_dir>/<project_name>`) |
 
 **Secrets** come from a separate file (`vault.yml`, see [Secrets](#secrets)), never from the vars file: `vault_db_root_password` and `vault_db_user_password`.
 

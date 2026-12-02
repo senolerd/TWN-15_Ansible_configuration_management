@@ -1,7 +1,7 @@
 
 - name: K8s Creation (will take time about 30 mins controller, addons, worker nodes etc)
   community.general.terraform:
-    project_path: '../roles/k8s/files/k8s-iac-terraform'
+    project_path: '../roles/eks/files/eks-iac-terraform'
     state: present
     force_init: true
     complex_vars: true
@@ -18,7 +18,7 @@
 - name: Update/Create local kubeconfig for cluster access
   ansible.builtin.command:
     cmd: >
-      aws eks update-kubeconfig --kubeconfig $K8S_AUTH_KUBECONFIG
+      aws eks update-kubeconfig --kubeconfig "{{ k8s_config_path }}"
       --region {{ region }} --name {{ project_name | replace('-', '_') }}
   changed_when: true
 

@@ -5,11 +5,9 @@
   vars:
     ansible_user: "{{ builder_remote_user }}"
     ansible_ssh_private_key_file: "{{ private_key_path }}"
-    k8s_config_path: "{{ ('~/k8s-config-' ~ project_name) | expanduser }}"
+    k8s_config_path: "{{ (kube_config_dir ~ '/' ~ project_name) | expanduser }}"
   environment:
     AWS_REGION: "{{ region }}"
     K8S_AUTH_KUBECONFIG: "{{ k8s_config_path }}"
   roles:
-    - k8s # full workflow for K8s role
-    
-    
+    - eks # full workflow for K8s role

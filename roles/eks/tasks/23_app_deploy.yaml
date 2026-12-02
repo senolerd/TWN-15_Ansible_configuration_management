@@ -129,6 +129,15 @@
                 namespace: "{{ app_namespace }}-commit-{{ app_version }}"
   register: httproute_reg
 
+- name: Waiting for http://{{httproute_reg.result.spec.hostnames[0]}}  ({{ project_name }})
+  ansible.builtin.uri:
+    url: "http://{{httproute_reg.result.spec.hostnames[0]}}"
+    status_code: 200
+  register: result
+  until: result.status == 200
+  retries: 20
+  delay: 5
+
 - debug: 
     msg:
       - --------------------------------------------------------

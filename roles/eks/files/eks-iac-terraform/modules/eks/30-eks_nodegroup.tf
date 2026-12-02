@@ -147,8 +147,9 @@ resource "aws_eks_addon" "external-dns" {
   configuration_values = jsonencode({
     sources       = ["gateway-httproute"]
     domainFilters = [var.hosted_zone_name]
-    #  "sync" (create/update/delete) or "upsert-only" (create/update only)
-    # policy = "sync" 
+    policy        = "sync"
+    txtOwnerId    = var.project_name
+    # "sync" (create/update/delete) or "upsert-only" (create/update only)
   })
   namespace_config {
     namespace = "external-dns"
