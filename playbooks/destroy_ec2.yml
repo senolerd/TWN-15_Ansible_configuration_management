@@ -15,7 +15,7 @@
         that: confirm_reg.user_input == project_name
         fail_msg: "Aborted: input did not match project_name"
   tasks:
-    - name: Destroy everything tagged project={{ project_name }}
+    - name: Destroy everything tagged project {{ project_name }}
       ansible.builtin.import_role:
         name: infrastructures/aws
         tasks_from: 99_delete_infra.yml

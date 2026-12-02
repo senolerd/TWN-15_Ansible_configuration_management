@@ -1,0 +1,22 @@
+- name: Destroy EKS cluster {{ project_name }}
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    k8s_config_path: "{{ (kube_config_dir ~ '/' ~ project_name) | expanduser }}"
+  environment:
+    AWS_REGION: "{{ region }}"
+    K8S_AUTH_KUBECONFIG: "{{ k8s_config_path }}"
+  # pre_tasks:
+  #   - name: Confirm destruction
+  #     ansible.builtin.pause:
+  #       prompt: "Type '{{ project_name }}' to destroy every resource tagged with it"
+  #     register: confirm_reg
+  #   - ansible.builtin.assert:
+  #       that: confirm_reg.user_input == project_name
+  #       fail_msg: "Aborted: input did not match project_name"
+  tasks:
+    - name: Destroy EKS cluster for  project={{ project_name }}
+      ansible.builtin.import_role:
+        name: eks
+        tasks_from: 99_delete_eks.yml

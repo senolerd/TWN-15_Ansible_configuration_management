@@ -82,6 +82,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 | `playbooks/deploy_ec2.yml` | EC2 flow: AWS infrastructure (play 1), then controller, database and app (play 2) |
 | `playbooks/deploy_eks.yml` | EKS flow: one localhost play that runs the `eks` role |
 | `playbooks/destroy_ec2.yml` | Tears down an EC2 deployment: everything tagged `project=<project_name>`, in dependency order |
+| `playbooks/destroy_eks.yml` | Tears down the EKS platform: ALB via the Gateway, Terraform stack, ECR repository, builder and network |
 | `roles/infrastructures/aws/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
 | `roles/ansible_controller/` | Turns the controller EC2 into an Ansible control node; its `files/` holds the nested playbooks that provision and configure the DB and frontend hosts |
 | `roles/mariadb/` | Runs `geerlingguy.mysql` from the controller against the private DB host |
@@ -233,12 +234,24 @@ ansible-playbook -i inventories/public_ip_aws_ec2.yml \
 ansible-playbook playbooks/deploy_eks.yml \
   -e @K8s_petclinic_0d064b0_vars.yml --ask-vault-pass
 
-# Destroy an EC2 deployment: same vars file, safe to re-run
+# Destroy an EC2 deployment: same vars file, asks you to type the project name
 ansible-playbook playbooks/destroy_ec2.yml \
   -e ext_vars_file=EC2_dev_petclinic_vars.yml
+
+# Destroy the EKS platform: any of the project's EKS vars files
+ansible-playbook playbooks/destroy_eks.yml \
+  -e @K8s_petclinic_0d064b0_vars.yml
 ```
 
-The EC2 teardown removes resources in dependency order: instances, NAT gateway (and its Elastic IP), internet gateway, controller IAM role, security groups, subnets, route tables, VPC.
+Both teardowns delete in dependency order and are safe to re-run: a second run finds nothing and skips.
+
+- **EC2:** instances, NAT gateway (and its Elastic IP), internet gateway, controller IAM role, security groups, subnets, route tables, VPC.
+- **EKS:**
+  1. The app namespace and the Gateway. The Gateway's finalizer holds the delete until the Load Balancer Controller has removed the ALB, its target groups and security groups, which would otherwise block the VPC delete.
+  2. `terraform destroy` for the cluster, node group, add-ons and Pod Identity roles.
+  3. The ECR repository, the builder EC2, the network, and finally the builder IAM role.
+
+  The Kubernetes steps run only if `aws eks describe-cluster` finds the cluster, so a re-run after a partial failure still cleans up the AWS side.
 
 ### What to edit first
 
@@ -265,7 +278,8 @@ The EC2 teardown removes resources in dependency order: instances, NAT gateway (
 
 ## Known limitations / next steps
 
-- **No EKS teardown playbook yet.** The EC2 flow has `destroy_ec2.yml`; the EKS cluster is removed with `terraform destroy`, and the builder, ECR repository and network by hand.
+- **The EKS teardown can leave Route 53 records behind.** It deletes only the current commit's namespace, and doesn't wait for ExternalDNS to sync before the cluster goes away.
+- **The ECR repository name isn't scoped to the project.** Two projects with the same `ecr_repo` share one repository, and destroying either one deletes it.
 - **If a run fails midway**, the SSH key and `secrets.yml` stay on the controller (owner-only) until the next successful run.
 - **MariaDB on EKS** is a single pod without persistence, so data is lost when the pod restarts. That's fine for a demo, not for production.
 - **The builder EC2 is kept after the build.**

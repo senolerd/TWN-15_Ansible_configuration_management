@@ -1,0 +1,93 @@
+- name: Check whether EKS cluster exists ({{ project_name }})
+  ansible.builtin.command: >
+    aws eks describe-cluster --region {{ region }}
+    --name {{ project_name | replace('-', '_') }}
+  register: eks_cluster_reg
+  changed_when: false
+  failed_when:
+    - eks_cluster_reg.rc != 0
+    - "'ResourceNotFoundException' not in eks_cluster_reg.stderr"
+
+- name: Remove Kubernetes-side resources ({{ project_name }})
+  when: eks_cluster_reg.rc == 0
+  block:
+    - name: Update/Create local kubeconfig for cluster access
+      ansible.builtin.command:
+        cmd: >
+          aws eks update-kubeconfig --kubeconfig "{{ k8s_config_path }}"
+          --region {{ region }} --name {{ project_name | replace('-', '_') }}
+      changed_when: true
+
+    - name: Delete projects ({{ project_name }})
+      kubernetes.core.k8s:
+        name: "{{ app_namespace }}-commit-{{ app_version }}"
+        api_version: v1
+        kind: Namespace
+        state: absent
+        wait: true
+
+    - name: Get Gateways ({{ project_name }})
+      kubernetes.core.k8s_info:
+        api_version: gateway.networking.k8s.io/v1
+        kind: gateway
+        name: alb-public-gw
+        namespace: kube-system
+      register: gw_reg
+
+    - name: Delete Gateway ({{ project_name }})
+      kubernetes.core.k8s:
+        api_version: gateway.networking.k8s.io/v1
+        kind: gateway
+        name: "alb-public-gw"
+        namespace: kube-system
+        wait: true
+        wait_timeout: 300
+        state: absent
+      when: (gw_reg.resources| length) > 0
+
+- name: ECR-repo removal ({{ project_name }})
+  community.aws.ecs_ecr:
+    name: "{{ ecr_repo }}"
+    state: absent
+    force_absent: true
+
+- name: Find VPC of the deployment ({{ project_name }})
+  amazon.aws.ec2_vpc_net_info:
+    filters:
+      "tag:Name": "{{ project_name }}"
+  register: vpc_net_info_reg
+
+- name: Find all VPC Subnets ({{ project_name }})
+  amazon.aws.ec2_vpc_subnet_info:
+    region: "{{region}}"
+    filters:
+      vpc-id: "{{ vpc_net_info_reg.vpcs[0].vpc_id }}"
+  register: all_subnets_reg
+  when: vpc_net_info_reg.vpcs | length > 0
+
+- name: EKS Cluster Deletion (will take time about 30 mins controller, addons, worker nodes etc)
+  community.general.terraform:
+    project_path: '../roles/eks/files/eks-iac-terraform'
+    state: absent
+    force_init: true
+    complex_vars: true
+    variables:
+      project_name: "{{ project_name | replace('-', '_') }}"
+      region: "{{ region }}"
+      # vpc_cidr: "{{ vpc_reg.vpc.id }}"
+      private_subnets: "{{ all_subnets_reg.subnets | default([]) | selectattr('tags.is_public', 'equalto', 'False') | map(attribute='subnet_id') | list }}"
+      instance_type: "{{ worker_ec2_type }}"
+      hosted_zone_name: "{{ route53_domain }}"
+      k8s_version: "{{ k8s_version }}"
+  register: terra_reg
+
+- name: Destroy infrastructure of {{ project_name }}
+  ansible.builtin.import_role:
+    name: infrastructures/aws
+    tasks_from: 99_delete_infra.yml
+
+- name: Builder IAM role + instance profile removal ({{ project_name }})
+  amazon.aws.iam_role:
+    name: "{{ project_name }}_builder_role"
+    delete_instance_profile: true
+    state: absent
