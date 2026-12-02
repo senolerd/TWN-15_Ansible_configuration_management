@@ -282,7 +282,7 @@ Both teardowns delete in dependency order and are safe to re-run: a second run f
 - **The ECR repository name isn't scoped to the project.** Two projects with the same `ecr_repo` share one repository, and destroying either one deletes it.
 - **If a run fails midway**, the SSH key and `secrets.yml` stay on the controller (owner-only) until the next successful run.
 - **MariaDB on EKS** is a single pod without persistence, so data is lost when the pod restarts. That's fine for a demo, not for production.
-- **The builder EC2 is kept after the build.**
+- **The builder EC2 is kept after the build.** It keeps running, and costing money, until `destroy_eks.yml` removes it.
 - **The Chainguard JRE base image is used as `:latest`.** Pinning it by digest would match the MariaDB approach.
 
 ## Credits
