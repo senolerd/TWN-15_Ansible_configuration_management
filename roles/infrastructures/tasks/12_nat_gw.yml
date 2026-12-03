@@ -1,25 +1,25 @@
 - name: Create Nat GW for private subnet (takes time!) ({{ project_name }})
   amazon.aws.ec2_vpc_nat_gateway:
-    subnet_id: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') | list | first}}"
+    subnet_id: "{{ infrastructures_all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') | list | first }}"
     region: "{{ region }}"
     if_exist_do_not_create: true
     wait: true
     tags:
       createdby: ansible
-      Name: "{{project_name}}-db-nat-gw"
+      Name: "{{ project_name }}-db-nat-gw"
       ansible_role: infra
-      project: "{{project_name}}"
-  register: nat_gateway_reg
+      project: "{{ project_name }}"
+  register: infrastructures_nat_gateway_reg
 
 - name: Create Route Table with NAT-GW for private subnet ({{ project_name }})
   amazon.aws.ec2_vpc_route_table:
-    vpc_id: "{{vpc_reg.vpc.id}}"
+    vpc_id: "{{ infrastructures_vpc_reg.vpc.id }}"
     region: "{{ region }}"
     tags:
       Name: "{{ project_name }}-NAT-RTB"
       ansible_role: infra
-      project: "{{project_name}}"
-    subnets: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'False') | map(attribute='subnet_id') | list }}"
+      project: "{{ project_name }}"
+    subnets: "{{ infrastructures_all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'False') | map(attribute='subnet_id') | list }}"
     routes:
       - dest: 0.0.0.0/0
-        nat_gateway_id: "{{ nat_gateway_reg.nat_gateway_id }}"
+        nat_gateway_id: "{{ infrastructures_nat_gateway_reg.nat_gateway_id }}"

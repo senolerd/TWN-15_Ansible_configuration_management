@@ -8,15 +8,17 @@
     - vars.yml
   tasks:
     - name: Setting up MariaDB hostname
-      command: hostnamectl hostname db
+      ansible.builtin.hostname:
+        name: "db"
+      changed_when: false
 
     - name: Update repository cache on Debian/Ubuntu systems on MariaDB
       ansible.builtin.apt:
-        update_cache: yes
+        update_cache: true
         cache_valid_time: 3600
       when: ansible_os_family == "Debian"
 
     - name: Update repository cache on RedHat/CentOS systems on MariaDB
       ansible.builtin.dnf:
-        update_cache: yes
+        update_cache: true
       when: ansible_os_family == "RedHat"

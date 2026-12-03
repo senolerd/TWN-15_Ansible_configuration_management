@@ -3,7 +3,7 @@
     kind: CustomResourceDefinition
     api_version: apiextensions.k8s.io/v1
     name: gatewayclasses.gateway.networking.k8s.io
-  register: gw_api_info_reg
+  register: eks_gw_api_info_reg
 
 # Gateway API Standard Channel
 - name: Download Gateway API Standard Channel.
@@ -11,7 +11,7 @@
     url: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
     dest: /tmp/gw_api-standard-install.yaml
     mode: '0664'
-  when: gw_api_info_reg.resources | length == 0
+  when: eks_gw_api_info_reg.resources | length == 0
 
 - name: Install Gateway Api from Standard Channel manifest
   kubernetes.core.k8s:
@@ -20,8 +20,8 @@
     apply: true
     server_side_apply:
       field_manager: ansible
-  register: gw_api_install_reg
-  when: gw_api_info_reg.resources | length == 0
+  register: eks_gw_api_install_reg
+  when: eks_gw_api_info_reg.resources | length == 0
 
 - name: Add eks-charts helm repo (hopping helm is installed locally)
   kubernetes.core.helm_repository:
@@ -38,12 +38,11 @@
     values:
       clusterName: "{{ project_name | replace('-', '_') }}"
       region: "{{ region }}" # in case EC2 nodes don't have IMDSv2 hop limits
-      vpcId: "{{ vpc_reg.vpc.id }}" # in case EC2 nodes don't have IMDSv2 hop limits
+      vpcId: "{{ infrastructures_vpc_reg.vpc.id }}" # in case EC2 nodes don't have IMDSv2 hop limits
       serviceAccount:
         create: true
         name: "aws-load-balancer-controller"
-    wait: True
-    # wait_for_jobs: True
+    wait: true
 
 # ####################################################
 
@@ -93,17 +92,16 @@
       spec:
         gatewayClassName: alb-public
         listeners:
-        - name: http
-          protocol: HTTP
-          port: 80
-          allowedRoutes:
-            namespaces:
-              from: All
-        - name: https
-          protocol: HTTPS
-          port: 443
-          hostname: "*.{{ route53_domain }}"
-          allowedRoutes:
-            namespaces:
-              from: All
-
+          - name: http
+            protocol: HTTP
+            port: 80
+            allowedRoutes:
+              namespaces:
+                from: All
+          - name: https
+            protocol: HTTPS
+            port: 443
+            hostname: "*.{{ route53_domain }}"
+            allowedRoutes:
+              namespaces:
+                from: All

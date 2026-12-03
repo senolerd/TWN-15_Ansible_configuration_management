@@ -8,31 +8,31 @@
     - vars.yml
   tasks:
     - name: Setting up Java frontend hostname
-      command: hostnamectl hostname frontend
+      ansible.builtin.hostname:
+        name: "frontend"
+      changed_when: false
 
-    - name: Updating Java server for Debian/Ubuntu systems at {{inventory_hostname}}
+    - name: Updating Java server for Debian/Ubuntu systems at {{ inventory_hostname }}
       ansible.builtin.apt:
-        update_cache: yes
+        update_cache: true
         cache_valid_time: 3600
       when: ansible_os_family == "Debian"
 
-    - name: Updating Java server for RedHat/Rocky systems at {{inventory_hostname}}
+    - name: Updating Java server for RedHat/Rocky systems at {{ inventory_hostname }}
       ansible.builtin.dnf:
-        update_cache: yes
+        update_cache: true
       when: ansible_os_family == "RedHat"
 
-    - name: Install required RedHat/Rocky packages on Frontend at {{inventory_hostname}}
+    - name: Install required RedHat/Rocky packages on Frontend at {{ inventory_hostname }}
       become: true
       ansible.builtin.package:
         name: "{{ item }}"
-        state: latest
       loop: "{{ frontend_redhat_packages }}"
       when: ansible_os_family == "RedHat"
 
-    - name: Install required Debian/Ubuntu packages on Frontend at {{inventory_hostname}}
+    - name: Install required Debian/Ubuntu packages on Frontend at {{ inventory_hostname }}
       become: true
       ansible.builtin.package:
         name: "{{ item }}"
-        state: latest
       loop: "{{ frontend_debian_packages }}"
       when: ansible_os_family == "Debian"

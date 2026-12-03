@@ -1,93 +1,103 @@
 - name: Git checkout on remote Ansible Controller ({{ project_name }})
   ansible.builtin.git:
     repo: "{{ app_repo }}"
-    dest: "{{ app_dir }}"
+    dest: "{{ java_app_dir }}"
     version: "{{ app_version }}"
-  register: checkout_reg
+  register: java_checkout_reg
 
-- set_fact:
-    commit7: "{{ checkout_reg.after[:7] }}"
-    jar_file_name: "{{ project_name }}-{{ checkout_reg.after[:7] }}.jar"
+- name: Set artifact name ({{ project_name }})
+  ansible.builtin.set_fact:
+    java_jar_file_name: "{{ project_name }}-{{ java_checkout_reg.after[:7] }}.jar"
     cacheable: true
 
 - name: Building Java maven app on remote Ansible Controller ({{ project_name }})
-  command: ./gradlew build
+  ansible.builtin.command: ./gradlew build
   args:
-    chdir: "{{ app_dir }}"
+    chdir: "{{ java_app_dir }}"
+  register: java_cmd_reg
+  changed_when: true
 
 - name: Jar file select on remote Ansible Controller ({{ project_name }})
-  shell: find * -type f -name '*SNAPSHOT.jar'
+  ansible.builtin.shell: find * -type f -name '*SNAPSHOT.jar'
   args:
-    chdir: "{{ app_build_dir }}"
-  register: jar_file_reg
+    chdir: "{{ java_app_build_dir }}"
+  register: java_jar_file_reg
+  changed_when: false
 
 - name: Rename Jar file on remote Ansible Controller ({{ project_name }})
-  command: mv {{ jar_file_reg.stdout }} {{ jar_file_name }}
+  ansible.builtin.command: mv {{ java_jar_file_reg.stdout }} {{ java_jar_file_name }}
   args:
-    chdir: "{{ app_build_dir }}"
+    chdir: "{{ java_app_build_dir }}"
+  register: java_cmd_reg
+  changed_when: true
 
 - name: Copy deployment playbook to remote Ansible Controller ({{ project_name }})
-  copy: 
+  ansible.builtin.copy:
     src: "{{ item }}"
     dest: ~/
+    mode: "0644"
   loop:
     - files/deploy_java_app.yml
 
 - name: Nested runs on the controller for Java Server ({{ project_name }})
   block:
     - name: Run Java deployment playbook on remote Ansible Controller
-      command: > 
+      ansible.builtin.command: >
         ansible-playbook
-        -e "jar_file_name={{ jar_file_name }}"
-        -e "app_build_dir={{ app_build_dir }}" 
+        -e "jar_file_name={{ java_jar_file_name }}"
+        -e "java_app_build_dir={{ java_app_build_dir }}"
         deploy_java_app.yml
-      register: nested_reg
-      changed_when: nested_reg.stdout is search('changed=[1-9]') # if there is change inner playbook
+      register: java_nested_reg
+      changed_when: java_nested_reg.stdout is search('changed=[1-9]') # if there is change inner playbook
   rescue:
     - name: Show the failed nested run's output
       ansible.builtin.debug:
         msg: "{{ ansible_failed_result.stdout_lines | select | list }}"
-    - ansible.builtin.fail:
+    - name: Fail the run
+      ansible.builtin.fail:
         msg: "'{{ ansible_failed_task.name }}' failed, see output above"
 
 - name: Delete private SSH key later from Ansible Controller ({{ project_name }})
-  file: 
-    path: "~/{{key_pair_name}}.pem"
+  ansible.builtin.file:
+    path: "~/{{ key_pair_name }}.pem"
     state: absent
 
 - name: Delete secret file after deploys ({{ project_name }})
-  file:
+  ansible.builtin.file:
     path: ~/secrets.yml
     state: absent
 
-# Deployment report preparing 
-- amazon.aws.ec2_instance_info:
-    region: "{{region}}"
+# Deployment report preparing
+- name: Get Frontend instance info ({{ project_name }})
+  amazon.aws.ec2_instance_info:
+    region: "{{ region }}"
     filters:
       instance-state-name: ["running"]
-      "tag:project": "{{project_name}}"
+      "tag:project": "{{ project_name }}"
       "tag:infra_role": frontend
-  register: frontend_instances
+  register: java_frontend_instances
 
-- amazon.aws.ec2_instance_info:
-    region: "{{region}}"
+- name: Get remote Ansible Controller instance info ({{ project_name }})
+  amazon.aws.ec2_instance_info:
+    region: "{{ region }}"
     filters:
       instance-state-name: ["running"]
-      "tag:project": "{{project_name}}"
+      "tag:project": "{{ project_name }}"
       "tag:infra_role": ansible_controller
-  register: ansible_instances
+  register: java_controller_instances
 
 - name: Waiting for Java app is answering for its port ({{ project_name }})
   ansible.builtin.uri:
-    url: http://{{frontend_instances.instances[0].public_ip_address}}:8080
+    url: http://{{ java_frontend_instances.instances[0].public_ip_address }}:8080
     status_code: 200
-  register: result
-  until: result.status == 200
+  register: java_result
+  until: java_result.status == 200
   retries: 20
   delay: 3
 
-- debug:
+- name: Print deployment summary
+  ansible.builtin.debug:
     msg:
       - "------[ DEPLOYMENT SUMMARY ]------"
-      - "Remote Ansible Controller address:  {{ansible_instances.instances[0].public_ip_address}} "
-      - "Frontend web address:  http://{{frontend_instances.instances[0].public_ip_address}}:8080"
+      - "Remote Ansible Controller address:  {{ java_controller_instances.instances[0].public_ip_address }}"
+      - "Frontend web address:  http://{{ java_frontend_instances.instances[0].public_ip_address }}:8080"

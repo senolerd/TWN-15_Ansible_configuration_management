@@ -4,7 +4,7 @@
     api_version: v1
     kind: Namespace
     state: present
-    
+
 - name: MariaDB user credential Secret for (commit-{{ app_version }})
   no_log: true
   kubernetes.core.k8s:
@@ -16,9 +16,9 @@
         name: mariadb-user-pass
         namespace: "{{ app_namespace }}-commit-{{ app_version }}"
       type: Opaque
-      stringData:                                   
+      stringData:
         mariadb-password: "{{ vault_db_user_password }}"
-    apply: yes
+    apply: true
     server_side_apply:
       field_manager: ansible
 
@@ -44,29 +44,29 @@
               commit: "{{ app_version }}"
           spec:
             containers:
-            - name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
-              image: "{{ aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com/{{ ecr_repo }}:{{ app_version }}"
-              # resources:
-              #   limits:
-              #     memory: "512Mi"
-              #     cpu: "300m"
-              ports:
-                - containerPort: 8080
-              env: 
-                - name: SPRING_PROFILES_ACTIVE
-                  value: mysql
-                - name: SPRING_DATASOURCE_USERNAME
-                  value: "{{ project_name }}"
-                - name: SPRING_DATASOURCE_PASSWORD
-                  valueFrom: 
-                    secretKeyRef:
-                      name: mariadb-user-pass
-                      key: mariadb-password
-                - name: SPRING_DATASOURCE_URL
-                  value: "jdbc:mysql://petclinic-mariadb-0.petclinic-mariadb-headless.petclinic-mariadb.svc.cluster.local:3306/{{ project_name}}?useSSL=false&allowPublicKeyRetrieval=true"
-                - name: SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT
-                  value: "org.hibernate.dialect.MariaDBDialect"
-
+              - name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
+                image: "{{ eks_aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com/{{ ecr_repo }}:{{ app_version }}"
+                # resources:
+                #   limits:
+                #     memory: "512Mi"
+                #     cpu: "300m"
+                ports:
+                  - containerPort: 8080
+                env:
+                  - name: SPRING_PROFILES_ACTIVE
+                    value: mysql
+                  - name: SPRING_DATASOURCE_USERNAME
+                    value: "{{ project_name }}"
+                  - name: SPRING_DATASOURCE_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: mariadb-user-pass
+                        key: mariadb-password
+                  - name: SPRING_DATASOURCE_URL
+                    value: "jdbc:mysql://petclinic-mariadb-0.petclinic-mariadb-headless.petclinic-mariadb.\
+                      svc.cluster.local:3306/{{ project_name }}?useSSL=false&allowPublicKeyRetrieval=true"
+                  - name: SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT
+                    value: "org.hibernate.dialect.MariaDBDialect"
 
 - name: Frontend Service creation (commit-{{ app_version }})
   kubernetes.core.k8s:
@@ -81,8 +81,8 @@
         selector:
           app: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}"
         ports:
-        - port: 80
-          targetPort: 8080
+          - port: 80
+            targetPort: 8080
 
 - name: Frontend Service TargetGroupConfiguration (commit-{{ app_version }})
   kubernetes.core.k8s:
@@ -99,7 +99,7 @@
         defaultConfiguration:
           targetType: ip
           healthCheckConfig:
-            healthCheckPath: /actuator/health  
+            healthCheckPath: /actuator/health
 
 
 - name: App Frontend HTTPRoute for ALB (commit-{{ app_version }})
@@ -127,20 +127,23 @@
               - name: "{{ project_name | replace('_', '-') }}-commit-{{ app_version }}-svc"
                 port: 80
                 namespace: "{{ app_namespace }}-commit-{{ app_version }}"
-  register: httproute_reg
+  register: eks_httproute_reg
 
-- name: Waiting for http://{{httproute_reg.result.spec.hostnames[0]}}  ({{ project_name }})
+- name: Waiting for http://{{ eks_httproute_reg.result.spec.hostnames[0] }}
   ansible.builtin.uri:
-    url: "http://{{httproute_reg.result.spec.hostnames[0]}}"
+    url: "http://{{ eks_httproute_reg.result.spec.hostnames[0] }}"
     status_code: 200
-  register: result
-  until: result.status == 200
+  register: eks_result
+  until: eks_result.status == 200
   retries: 20
   delay: 5
 
-- debug: 
+- name: Print address
+  ansible.builtin.debug:
     msg:
       - --------------------------------------------------------
-      - http://{{httproute_reg.result.spec.hostnames[0]}} 
-      - -------------------------------------------------------- 
-
+      - http://{{ eks_httproute_reg.result.spec.hostnames[0] }}
+      - --------------------------------------------------------
+      - --------------------------------------------------------
+      - https://{{ eks_httproute_reg.result.spec.hostnames[0] }}
+      - --------------------------------------------------------

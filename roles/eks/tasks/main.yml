@@ -9,29 +9,29 @@
     tasks_from: 12_nat_gw.yml
 
 - name: Create builder role for profile
-  import_tasks:
+  ansible.builtin.import_tasks:
     file: 10_builder_iam_profile.yaml
 
 - name: Create builder instance
-  import_tasks:
+  ansible.builtin.import_tasks:
     file: tasks/11_ec2_builder_instance.yaml
 
 - name: Build Image
-  import_tasks:
+  ansible.builtin.import_tasks:
     file: tasks/12_build_image.yaml
 
 - name: Create EKS Cluster
-  import_tasks:
+  ansible.builtin.import_tasks:
     file: 20_EKS_cluster_terraform.yaml
 
 - name: Installing Gateway Api and LBC resources
-  import_tasks:
+  ansible.builtin.import_tasks:
     file: 21_K8s_gateway_api.yaml
 
-- name: Installing Mariadb 
-  import_tasks:
+- name: Installing Mariadb
+  ansible.builtin.import_tasks:
     file: 22_MariaDB_install.yaml
 
 - name: Deploying Spring Petclinic for commit {{ app_version }}
-  import_tasks:
+  ansible.builtin.import_tasks:
     file: 23_app_deploy.yaml

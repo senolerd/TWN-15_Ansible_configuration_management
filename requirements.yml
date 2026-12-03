@@ -2,7 +2,7 @@
 collections:
   - name: community.mysql
   - name: community.general
-  - name: amazon.aws 
+  - name: amazon.aws
     version: ">11.2.0"
 roles:
   - name: geerlingguy.mysql

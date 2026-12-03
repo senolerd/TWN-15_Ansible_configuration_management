@@ -6,59 +6,69 @@
   ansible.builtin.include_tasks: tasks/_debian_post_provision.yml
   when: ansible_os_family == "Debian"
 
-- name: Set remote Ansible Controller hostname ({{ project_name }})
+- name: Set a hostname on remote Ansible Controller ({{ project_name }})
   become: true
-  command: hostnamectl hostname ansible-controller
+  ansible.builtin.hostname:
+    name: ansible-controller
 
 - name: Copy Ansible requirements.yml to Ansible Controller ({{ project_name }})
-  copy:
-    src: "{{playbook_dir}}/../requirements.yml"
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../requirements.yml"
     dest: ~/
+    mode: "0644"
 
 - name: Install required Ansible modules to Ansible Controller ({{ project_name }})
-  command: ansible-galaxy install -r ~/requirements.yml
+  ansible.builtin.command: ansible-galaxy install -r ~/requirements.yml
+  register: ansible_controller_cmd_stdout
+  changed_when: true
 
 - name: Check aws cli existence for Ansible Controller ({{ project_name }})
   ansible.builtin.stat:
     path: /usr/local/bin/aws
-  register: aws_check
+  register: ansible_controller_aws_check
 
 - name: Download/Extract awscliv2.zip for Ansible Controller ({{ project_name }})
   ansible.builtin.unarchive:
     src: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
     dest: ~/
-    remote_src: yes
-  when: not aws_check.stat.exists
+    remote_src: true
+  when: not ansible_controller_aws_check.stat.exists
 
 - name: Install downloaded aws cli v2 for Ansible Controller ({{ project_name }})
   become: true
-  command: /home/{{ ansible_controller_remote_user }}/aws/install
-  when: not aws_check.stat.exists
+  ansible.builtin.command: /home/{{ ansible_controller_remote_user }}/aws/install
+  when: not ansible_controller_aws_check.stat.exists
+  register: ansible_controller_cmd_stdout
+  changed_when: true
 
 - name: Copy EC2 Instances Playbooks to Ansible Controller ({{ project_name }})
-  copy:
+  ansible.builtin.copy:
     src: files/
     dest: ~/
+    mode: "0644"
 
 ############ Copying operational files to remote Ansible Controller
 ############ (preparing to provision frontend and sql EC2 instances)
 - name: Copy Infra role default var file to Ansible Controller ({{ project_name }})
-  copy:
-    src: "{{playbook_dir}}/../{{ ext_vars_file }}"
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../{{ ext_vars_file }}"
     dest: ~/vars.yml
+    mode: "0644"
 
 - name: Copy dynamic private ip inventory to Ansible Controller ({{ project_name }})
-  copy:
-    src: "{{playbook_dir}}/../inventories/private_ip_aws_ec2.yml"
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../inventories/private_ip_aws_ec2.yml"
     dest: ~/private_ip_aws_ec2.yml
+    mode: "0644"
 
 - name: Copy ansible.cfg to Ansible Controller ({{ project_name }})
-  copy:
+  ansible.builtin.copy:
     src: files/ansible.cfg
     dest: ~/ansible.cfg
+    mode: "0644"
 
 - name: Copy private SSH key to Ansible Controller (removed at the end of the java role) ({{ project_name }})
-  copy:
+  ansible.builtin.copy:
     src: "{{ private_key_path }}"
     dest: "~/{{ key_pair_name }}.pem"
     mode: "0400"
@@ -77,38 +87,37 @@
 - name: Nested runs on the controller ({{ project_name }})
   block:
     - name: Provision EC2 instance for MariaDB server ({{ project_name }})
-      command: ansible-playbook ec2_mariadb_instance.yml
+      ansible.builtin.command: ansible-playbook ec2_mariadb_instance.yml
       args:
         chdir: ~/
-      register: nested_reg
-      changed_when: nested_reg.stdout is search('changed=[1-9]') 
+      register: ansible_controller_nested_reg
+      changed_when: ansible_controller_nested_reg.stdout is search('changed=[1-9]')
 
     - name: Preparing MariaDB Server ({{ project_name }})
-      command: ansible-playbook mariadb_instance_cfg.yml
+      ansible.builtin.command: ansible-playbook mariadb_instance_cfg.yml
       args:
         chdir: ~/
-      register: nested_reg
-      changed_when: nested_reg.stdout is search('changed=[1-9]')    
+      register: ansible_controller_nested_reg
+      changed_when: ansible_controller_nested_reg.stdout is search('changed=[1-9]')
 
     - name: Provision EC2 instance for Java Application server ({{ project_name }})
-      command: ansible-playbook ec2_java_instance.yml
+      ansible.builtin.command: ansible-playbook ec2_java_instance.yml
       args:
         chdir: ~/
-      register: nested_reg
-      changed_when: nested_reg.stdout is search('changed=[1-9]')
+      register: ansible_controller_nested_reg
+      changed_when: ansible_controller_nested_reg.stdout is search('changed=[1-9]')
 
     - name: Preparing Java Server (runs on remote Ansible Controller) ({{ project_name }})
-      command: ansible-playbook java_instance_cfg.yml
+      ansible.builtin.command: ansible-playbook java_instance_cfg.yml
       args:
         chdir: ~/
-      register: nested_reg
-      changed_when: nested_reg.stdout is search('changed=[1-9]')
+      register: ansible_controller_nested_reg
+      changed_when: ansible_controller_nested_reg.stdout is search('changed=[1-9]')
 
   rescue:
     - name: Show the failed nested run's output ({{ project_name }})
       ansible.builtin.debug:
         msg: "{{ ansible_failed_result.stdout_lines | select | list }}"
-    - ansible.builtin.fail:
+    - name: Fail
+      ansible.builtin.fail:
         msg: "'{{ ansible_failed_task.name }}' failed, see output above"
-
-

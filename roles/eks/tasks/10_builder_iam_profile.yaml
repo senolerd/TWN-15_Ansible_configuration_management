@@ -12,5 +12,3 @@
     policy_name: builder-permissions
     policy_json: "{{ lookup('template', 'builder-policy.json.j2') }}"
     state: present
-
-

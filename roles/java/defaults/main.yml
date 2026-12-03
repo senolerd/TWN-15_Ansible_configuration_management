@@ -1,2 +1,2 @@
-app_dir: ~/app
-app_build_dir: ~/app/build/libs
+java_app_dir: ~/app
+java_app_build_dir: ~/app/build/libs

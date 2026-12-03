@@ -1,12 +1,12 @@
 plugin: amazon.aws.aws_ec2
-regions: [ us-east-1 ]
+regions: [us-east-1]
 hostnames:
   - ip-address
 
 filters:
   instance-state-name: running
 
-# grouping with ec2 tags of {project-name}{separator}{infra_role} pattern 
+# grouping with ec2 tags of {project-name}{separator}{infra_role} pattern
 # expected output is like;
 #
 # @all:

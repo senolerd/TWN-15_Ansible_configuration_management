@@ -5,10 +5,10 @@
     create_instance_profile: true   # creates an instance profile with the same name
     state: present
     tags:
-      createdby: ansible  
+      createdby: ansible
       ansible_role: infra
       project: "{{ project_name }}"
-  register: controller_role_reg
+  register: infrastructures_controller_role_reg
 
 - name: Adding Policy/Permissions for Ansible Controller role ({{ project_name }})
   amazon.aws.iam_policy:
@@ -17,4 +17,3 @@
     policy_name: controller-permissions
     policy_json: "{{ lookup('template', 'controller-policy.json.j2') }}"
     state: present
-

@@ -1,7 +1,7 @@
 - name: Update repository cache on RedHat/CentOS systems on Ansible Controller ({{ project_name }})
   become: true
   ansible.builtin.dnf:
-    update_cache: yes
+    update_cache: true
 
 - name: Import EPEL 10 GPG key ({{ project_name }})
   become: true
@@ -19,7 +19,7 @@
 # RHEL 10 ships only JDK 21+, so JDK 17 comes from Adoptium (Temurin).
 - name: Add Eclipse Temurin 17 ({{ project_name }})
   become: true
-  copy:
+  ansible.builtin.copy:
     content: |
       [Adoptium]
       name=Adoptium
@@ -27,6 +27,7 @@
       enabled=1
       gpgcheck=1
     dest: /etc/yum.repos.d/adoptium.repo
+    mode: "0644"
 
 - name: Import Adoptium 10 GPG key for Eclipse Temurin 17 ({{ project_name }})
   become: true
@@ -38,5 +39,4 @@
   become: true
   ansible.builtin.package:
     name: "{{ item }}"
-    state: latest
   loop: "{{ ansible_controller_redhat_packages }}"

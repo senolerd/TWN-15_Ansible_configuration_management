@@ -1,23 +1,19 @@
 - name: Copy MariaDB playbook to remote Ansible Controller
-  copy: 
+  ansible.builtin.copy:
     src: files/geerlingguy_mariadb.yaml
     dest: ~/
-
-
+    mode: "0644"
 
 - name: Nested runs on the controller for MariaDB server
   block:
     - name: Run MariaDB playbook on remote Ansible Controller
-      command: ansible-playbook geerlingguy_mariadb.yaml
-      register: nested_reg
-      changed_when: nested_reg.stdout is search('changed=[1-9]') # if there is change inner playbook
+      ansible.builtin.command: ansible-playbook geerlingguy_mariadb.yaml
+      register: mariadb_nested_reg
+      changed_when: mariadb_nested_reg.stdout is search('changed=[1-9]') # if there is change inner playbook
   rescue:
     - name: Show the failed nested run's output
       ansible.builtin.debug:
         msg: "{{ ansible_failed_result.stdout_lines | select | list }}"
-    - ansible.builtin.fail:
+    - name: Fail
+      ansible.builtin.fail:
         msg: "'{{ ansible_failed_task.name }}' failed, see output above"
-
-
-
-

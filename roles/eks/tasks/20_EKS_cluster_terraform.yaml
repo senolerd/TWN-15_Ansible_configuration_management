@@ -1,4 +1,3 @@
-
 - name: K8s Creation (will take time about 30 mins controller, addons, worker nodes etc)
   community.general.terraform:
     project_path: '../roles/eks/files/eks-iac-terraform'
@@ -8,12 +7,11 @@
     variables:
       project_name: "{{ project_name | replace('-', '_') }}"
       region: "{{ region }}"
-      vpc_cidr: "{{ vpc_reg.vpc.id }}"
-      private_subnets: "{{ all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'False') | map(attribute='subnet_id') | list }}"
+      vpc_cidr: "{{ infrastructures_vpc_reg.vpc.id }}"
+      private_subnets: "{{ infrastructures_all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'False') | map(attribute='subnet_id') | list }}"
       instance_type: "{{ worker_ec2_type }}"
       hosted_zone_name: "{{ route53_domain }}"
       k8s_version: "{{ k8s_version }}"
-  register: terra_reg
 
 - name: Update/Create local kubeconfig for cluster access
   ansible.builtin.command:
@@ -21,4 +19,3 @@
       aws eks update-kubeconfig --kubeconfig "{{ k8s_config_path }}"
       --region {{ region }} --name {{ project_name | replace('-', '_') }}
   changed_when: true
-

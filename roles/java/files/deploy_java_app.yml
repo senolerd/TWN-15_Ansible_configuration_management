@@ -1,4 +1,4 @@
-- name: Deploying Application Jar on Java frontend instance -- {{ jar_file_name }} -- ({{ project_name }})
+- name: Deploying Application Jar on Java frontend instance ({{ project_name }})
   hosts: "ec2_tags_{{ project_name }}_frontend"
   vars_files:
     - vars.yml
@@ -9,9 +9,10 @@
     db_host: "{{ hostvars[groups['ec2_tags_' ~ project_name ~ '_db'] | first].private_ip_address }}"
   tasks:
     - name: Copy built jar to frontend ({{ project_name }})
-      copy: 
-        src: "{{ app_build_dir }}/{{ jar_file_name }}"
+      ansible.builtin.copy:
+        src: "{{ java_app_build_dir }}/{{ jar_file_name }}"
         dest: "{{ jar_file_name }}"
+        mode: "0644"
 
     - name: Create/change symbolic link ({{ project_name }})
       ansible.builtin.file:
@@ -38,6 +39,7 @@
       become: true
       ansible.builtin.copy:
         dest: /etc/systemd/system/{{ project_name }}.service
+        mode: "0644"
         content: |
           [Unit]
           Description={{ project_name }} Application
@@ -55,7 +57,7 @@
           EnvironmentFile=/etc/{{ project_name }}.env
           [Install]
           WantedBy=multi-user.target
-      
+
     - name: Ensure Java App is started and enabled on boot ({{ project_name }})
       become: true
       ansible.builtin.systemd_service:

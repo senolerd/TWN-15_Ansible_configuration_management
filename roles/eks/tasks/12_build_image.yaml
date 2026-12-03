@@ -1,94 +1,90 @@
-- name: Check it it is re-run 
-  stat:
+- name: Check if it is re-run for the commit {{ app_version }}
+  ansible.builtin.stat:
     path: ~/spring-petclinic-commit_{{ app_version }}.jar
-  register: file_status_reg  
-  delegate_to: "{{ build_server_ip }}"
+  register: eks_file_status_reg
+  delegate_to: "{{ eks_build_server_ip }}"
 
-- debug: msg="Because the complied file exist, some tasks will be skipped"
-  when: file_status_reg.stat.exists
 
-- name: Git checkout on remote 
-  git:
-    repo: "{{ app_repo }}"
-    dest: ~/app
-    version: "{{ app_version }}"
-  register: checkout_reg  
-  when: not file_status_reg.stat.exists
-  delegate_to: "{{ build_server_ip }}"
+- name: Building image
+  when: not eks_file_status_reg.stat.exists
+  block:
+    - name: Git checkout on remote
+      ansible.builtin.git:
+        repo: "{{ app_repo }}"
+        dest: ~/app
+        version: "{{ app_version }}"
+      delegate_to: "{{ eks_build_server_ip }}"
 
-- name: Build Java application
-  command: 
-    cmd: ./gradlew clean build
-    chdir: ~/app
-  when: not file_status_reg.stat.exists
-  delegate_to: "{{ build_server_ip }}"
+    - name: Build Java application
+      ansible.builtin.command:
+        cmd: ./gradlew clean build
+        chdir: ~/app
+      delegate_to: "{{ eks_build_server_ip }}"
+      register: eks_building_reg
+      changed_when: true
 
-- name: Find the jar
-  find:
-    paths: ~/app/build/libs
-    patterns: '*SNAPSHOT.jar'
-  register: jar_file_path_reg
-  when: not file_status_reg.stat.exists
-  delegate_to: "{{ build_server_ip }}"
+    - name: Find the jar
+      ansible.builtin.find:
+        paths: ~/app/build/libs
+        patterns: '*SNAPSHOT.jar'
+      changed_when: false
+      register: eks_jar_file_path_reg
+      delegate_to: "{{ eks_build_server_ip }}"
 
-- name: Rename Jar with commit version
-  copy:
-    src: "{{ jar_file_path_reg.files[0].path }}"
-    dest: ~/spring-petclinic-commit_{{ app_version }}.jar
-    remote_src: true
-  when: not file_status_reg.stat.exists
-  delegate_to: "{{ build_server_ip }}"
+    - name: Rename Jar with commit version
+      ansible.builtin.copy:
+        src: "{{ eks_jar_file_path_reg.files[0].path }}"
+        dest: ~/spring-petclinic-commit_{{ app_version }}.jar
+        remote_src: true
+        mode: "0644"
+      delegate_to: "{{ eks_build_server_ip }}"
 
-- name: Generate Containerfile from template
-  template:
-    src: files/Containerfile.j2
-    dest: ~/Containerfile
-  when: not file_status_reg.stat.exists
-  delegate_to: "{{ build_server_ip }}"
+    - name: Generate Containerfile from template
+      ansible.builtin.template:
+        src: files/Containerfile.j2
+        dest: ~/Containerfile
+        mode: "0644"
+      delegate_to: "{{ eks_build_server_ip }}"
 
 - name: ECR-repo
   community.aws.ecs_ecr:
     name: "{{ ecr_repo }}"
 
 - name: Get ECR pass
-  command: aws ecr get-login-password
-  register: ecr_pass
-  delegate_to: "{{ build_server_ip }}"
-  
+  ansible.builtin.command: aws ecr get-login-password
+  register: eks_ecr_pass
+  changed_when: false
+  delegate_to: "{{ eks_build_server_ip }}"
+
 - name: Get Caller ID
-  command:
+  ansible.builtin.command:
     cmd: aws sts get-caller-identity
-  register: caller_id_reg
-  delegate_to: "{{ build_server_ip }}"
+  register: eks_caller_id_reg
+  changed_when: false
+  delegate_to: "{{ eks_build_server_ip }}"
 
 - name: Setting Account ID
-  set_fact:
-    aws_account_id: "{{ (caller_id_reg.stdout | from_json).Account }}"
+  ansible.builtin.set_fact:
+    eks_aws_account_id: "{{ (eks_caller_id_reg.stdout | from_json).Account }}"
 
 - name: Login to ECR
   containers.podman.podman_login:
     username: AWS
-    password: "{{ ecr_pass.stdout }}"
-    registry: "{{ aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com"
-  delegate_to: "{{ build_server_ip }}"
+    password: "{{ eks_ecr_pass.stdout }}"
+    registry: "{{ eks_aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com"
+  delegate_to: "{{ eks_build_server_ip }}"
 
 - name: Build a OCI image with commit label and push
   containers.podman.podman_image:
     name: petclinic
-    tag: "{{ app_version}}"
+    tag: "{{ app_version }}"
     path: ./
     state: build
     force: true
     build:
-      extra_args: >-
-        --label commit={{ app_version}}
+      extra_args: --label commit={{ app_version }}
     push: true
     push_args:
-      dest: "{{ aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com/{{ ecr_repo }}:{{ app_version }}"
-  when: not file_status_reg.stat.exists
-  delegate_to: "{{ build_server_ip }}"
-
-- debug: msg=" Image placed at ECR"
-
-
-
+      dest: "{{ eks_aws_account_id }}.dkr.ecr.{{ region }}.amazonaws.com/{{ ecr_repo }}:{{ app_version }}"
+  when: not eks_file_status_reg.stat.exists
+  delegate_to: "{{ eks_build_server_ip }}"

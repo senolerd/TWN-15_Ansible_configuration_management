@@ -11,18 +11,18 @@ ecr_repo: petclinic
 project_subnets: [
   { name: "subnet-pub-1", cidr: "10.0.1.0/24", is_public: true, az: "us-east-1c"},
   { name: "subnet-priv-1", cidr: "10.0.2.0/24", is_public: false, az: "us-east-1c"},
-  { name: "subnet-pub-2",  cidr: "10.0.3.0/24", is_public: true, az: "us-east-1d"},
+  { name: "subnet-pub-2", cidr: "10.0.3.0/24", is_public: true, az: "us-east-1d"},
   { name: "subnet-priv-2", cidr: "10.0.4.0/24", is_public: false, az: "us-east-1d"},
 ]
 
 ### Builder settings ###
 builder_remote_user: ubuntu
-builder_ami: "ami-0d97d7f07b25dd693" #ubuntu
+builder_ami: "ami-0d97d7f07b25dd693" # ubuntu
 # builder_remote_user: ec2-user
-# builder_ami: 'ami-038a727c6c8b5450a' #RH_10 
+# builder_ami: 'ami-038a727c6c8b5450a' # RH_10
 builder_instance_t: t2.small
-builder_debian_packages: [ "unzip", "openjdk-17-jdk-headless", "podman" ]
-builder_redhat_packages: [ "unzip", "java-17-openjdk-headless", podman ]
+builder_debian_packages: ["unzip", "openjdk-17-jdk-headless", "podman"]
+builder_redhat_packages: ["unzip", "java-17-openjdk-headless", podman]
 
 # K8s settings
 k8s_version: "1.35"

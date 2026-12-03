@@ -37,4 +37,3 @@
         - mariadb-client
         - python3-pymysql
       when: ansible_os_family == "Debian"
-
