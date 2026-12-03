@@ -61,7 +61,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 ```
  Workstation (ansible-playbook, localhost play)
    │
-   ├─▶ VPC + NAT GW (reuses the infrastructures/aws role)
+   ├─▶ VPC + NAT GW (reuses the infrastructures role)
    ├─▶ Builder EC2 (delegate_to) ── gradle build ── podman build/push ──▶ ECR :<commit>
    ├─▶ Terraform: EKS cluster, add-ons, node group, Pod Identity roles
    ├─▶ Helm/K8s: Gateway API CRDs, AWS LBC, GatewayClass + Gateway (ALB)
@@ -83,7 +83,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 | `playbooks/deploy_eks.yml` | EKS flow: one localhost play that runs the `eks` role |
 | `playbooks/destroy_ec2.yml` | Tears down an EC2 deployment: everything tagged `project=<project_name>`, in dependency order |
 | `playbooks/destroy_eks.yml` | Tears down the EKS platform: ALB via the Gateway, Terraform stack, ECR repository, builder and network |
-| `roles/infrastructures/aws/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
+| `roles/infrastructures/` | VPC, subnets, IGW, route tables, security groups, NAT gateway, controller IAM role and EC2 instance |
 | `roles/ansible_controller/` | Turns the controller EC2 into an Ansible control node; its `files/` holds the nested playbooks that provision and configure the DB and frontend hosts |
 | `roles/mariadb/` | Runs `geerlingguy.mysql` from the controller against the private DB host |
 | `roles/java/` | Builds PetClinic on the controller and deploys it to the frontend as a systemd service |
@@ -143,7 +143,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 
 All of it runs as a single localhost play: `AWS_REGION` and a per-project kubeconfig (`K8S_AUTH_KUBECONFIG`) are set once in the play's `environment`.
 
-1. **Network:** reuses the VPC and NAT gateway task files from `infrastructures/aws` through `import_role` with `tasks_from`.
+1. **Network:** reuses the VPC and NAT gateway task files from `infrastructures` through `import_role` with `tasks_from`.
 2. **Builder host:** a temporary EC2 in a public subnet, SSH only from the workstation IP, IMDSv2. Its instance profile can only push to the one ECR repository. It's added with `add_host` and driven with `delegate_to`.
 3. **Image:** checks out the commit, runs `./gradlew clean build`, builds an image on a Chainguard JRE base with Podman, labels it with the commit and pushes it to ECR as `:<commit>`. A re-run for the same commit skips the build.
 4. **Cluster (Terraform via `community.general.terraform`):**

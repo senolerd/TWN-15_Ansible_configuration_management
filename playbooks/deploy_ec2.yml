@@ -16,7 +16,7 @@
         - "{{playbook_dir}}/../inventories/private_ip_aws_ec2.yml"
         - "{{playbook_dir}}/../inventories/public_ip_aws_ec2.yml"
   roles:
-    - infrastructures/aws
+    - infrastructures
 
 - name: Remote Ansible Controller Setup ("ec2_tags_{{ project_name }}_ansible_controller")
   hosts: "ec2_tags_{{ project_name }}_ansible_controller"

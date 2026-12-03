@@ -1,11 +1,11 @@
 - name: Create AWS EC2 network
   ansible.builtin.import_role:
-    name: infrastructures/aws
+    name: infrastructures
     tasks_from: 10-aws-ec2-network.yml
 
 - name: Create AWS EC2 Nat GW for private subnets
   ansible.builtin.import_role:
-    name: infrastructures/aws
+    name: infrastructures
     tasks_from: 12_nat_gw.yml
 
 - name: Create builder role for profile

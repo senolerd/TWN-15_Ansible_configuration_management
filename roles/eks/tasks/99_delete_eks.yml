@@ -83,7 +83,7 @@
 
 - name: Destroy infrastructure of {{ project_name }}
   ansible.builtin.import_role:
-    name: infrastructures/aws
+    name: infrastructures
     tasks_from: 99_delete_infra.yml
 
 - name: Builder IAM role + instance profile removal ({{ project_name }})
