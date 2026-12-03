@@ -4,3 +4,4 @@ venv/
 *.tfstate* 
 .DS_Store
 vault.yml
+.ansible

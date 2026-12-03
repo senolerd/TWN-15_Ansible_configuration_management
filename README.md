@@ -95,7 +95,8 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 | `vault.yml_example` | Template for the Ansible Vault file holding the DB passwords |
 | `requirements.yml` | Collections and roles installed **on the controller** |
 | `requirements-local.yml` | Collections needed **on the workstation** that runs the playbooks |
-| `.ansible-lint` | Lint config: placeholder values for vars that are normally supplied at run time |
+| `.ansible-lint` | Lint config: placeholder values for vars that are normally supplied at run time, and paths excluded from linting |
+| `.ansible-lint-ignore` | Accepted lint exceptions, one `file rule` per line |
 | `exercises/` | Earlier chapter-15 assignments, each with its own README (see below) |
 
 ### Exercises

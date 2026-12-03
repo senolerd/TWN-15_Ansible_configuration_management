@@ -1,0 +1,2 @@
+roles/ansible_controller/files/ec2_java_instance.yml var-naming[no-role-prefix]
+roles/ansible_controller/files/ec2_mariadb_instance.yml var-naming[no-role-prefix]

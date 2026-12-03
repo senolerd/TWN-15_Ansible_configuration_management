@@ -1,3 +1,5 @@
 extra_vars:
   project_name: project_name_for_linting
   jar_file_name: jar_file_name_for_linting
+
+exclude_paths: [exercises/, venv/, .ansible/]
