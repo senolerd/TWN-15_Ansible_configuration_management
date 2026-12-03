@@ -4,7 +4,7 @@
     key_name: "{{ key_pair_name }}"
     vpc_subnet_id: "{{ infrastructures_all_subnets_reg.subnets | selectattr('tags.is_public', 'equalto', 'True') | map(attribute='subnet_id') | list | first }}"
     instance_type: "{{ ansible_controller_instance_t }}"
-    security_group: "{{ controller_sg_reg.group_id }}"
+    security_group: "{{ infrastructures_controller_sg_reg.group_id }}"
     network_interfaces:
       - assign_public_ip: true
     image_id: "{{ ansible_controller_ami }}"
@@ -18,14 +18,14 @@
       ansible_role: infra
       infra_role: ansible_controller
       project: "{{ project_name }}"
-  register: controller_instance_reg
+  register: infrastructures_controller_instance_reg
   retries: 5
   delay: 10
-  until: controller_instance_reg is succeeded
+  until: infrastructures_controller_instance_reg is succeeded
 
 - name: Wait SSH port response from Ansible Controller instance ({{ project_name }})
   ansible.builtin.wait_for:
-    host: "{{ controller_instance_reg.instances[0].public_ip_address }}"
+    host: "{{ infrastructures_controller_instance_reg.instances[0].public_ip_address }}"
     port: 22
     delay: 10
   delegate_to: localhost

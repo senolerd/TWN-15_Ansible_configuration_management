@@ -17,7 +17,7 @@
       Name: "{{ project_name }}-ansible-controller-access"
       ansible_role: infra
       project: "{{ project_name }}"
-  register: controller_sg_reg
+  register: infrastructures_controller_sg_reg
 
 - name: Create Security Group for Java frontend ({{ project_name }})
   amazon.aws.ec2_security_group:
@@ -32,7 +32,7 @@
         rule_desc: access to web server
       - proto: tcp
         ports: 22
-        group_id: "{{ controller_sg_reg.group_id }}"
+        group_id: "{{ infrastructures_controller_sg_reg.group_id }}"
         rule_desc: SSH access for Ansible Controller to Frontend
     rules_egress:
       - proto: all
@@ -57,7 +57,7 @@
         rule_desc: access to db server
       - proto: tcp
         ports: 22
-        group_id: "{{ controller_sg_reg.group_id }}"
+        group_id: "{{ infrastructures_controller_sg_reg.group_id }}"
         rule_desc: SSH access for Ansible Controller
     rules_egress:
       - proto: all
