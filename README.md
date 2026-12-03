@@ -94,7 +94,7 @@ The app itself isn't the interesting part. The interesting part is how Ansible i
 | `K8s_petclinic_<commit>_vars.yml` | One vars file per deployed app commit for the EKS flow |
 | `vault.yml_example` | Template for the Ansible Vault file holding the DB passwords |
 | `requirements.yml` | Collections and roles installed **on the controller** |
-| `requirements-local.yml` | Collections needed **on the workstation** that runs the playbooks |
+| `collections/requirements.yml` | Collections needed **on the workstation** that runs the playbooks, with the minimum versions both flows were tested with. ansible-lint installs them automatically |
 | `.ansible-lint` | Lint config: placeholder values for vars that are normally supplied at run time, and paths excluded from linting |
 | `.ansible-lint-ignore` | Accepted lint exceptions, one `file rule` per line |
 | `exercises/` | Earlier chapter-15 assignments, each with its own README (see below) |
@@ -213,7 +213,7 @@ The vars file is the tool's whole interface. The playbooks contain no environmen
   - A public Route 53 hosted zone for `route53_domain`.
   - **Required:** an issued **ACM certificate covering `*.<route53_domain>`** in the same region. The Gateway always has an HTTPS :443 listener, and the LBC finds its certificate in ACM by the listener hostname. Without the certificate the load balancer can't be built as declared, so don't expect HTTP to work as a fallback.
 - Local tools: `ansible-core`, Python `boto3`/`botocore` and `kubernetes`, AWS CLI v2. For the EKS flow, also `terraform` and `helm`.
-- Local collections: `ansible-galaxy collection install -r requirements-local.yml`. The controller installs its own collections from `requirements.yml`.
+- Local collections: `ansible-galaxy collection install -r collections/requirements.yml`. The minimum versions matter: without them, older collections bundled with a pip or Homebrew `ansible` package would count as installed. The controller installs its own collections from `requirements.yml`.
 
 ### Secrets
 

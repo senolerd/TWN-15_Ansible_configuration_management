@@ -1,0 +1,15 @@
+# Collections needed on the workstation that runs the playbooks.
+# The versions both EC2 and EKS deploy/destroy were tested with.
+# Without them, any copy already on the machine (e.g. the collections bundled
+# with Homebrew's or pip's "ansible" package) counts as good enough.
+collections:
+  - name: amazon.aws
+    version: ">=12.1.0"
+  - name: community.aws
+    version: ">=12.0.0"
+  - name: community.general
+    version: ">=12.5.0"
+  - name: kubernetes.core
+    version: ">=6.3.0"
+  - name: containers.podman
+    version: ">=1.19.0"
