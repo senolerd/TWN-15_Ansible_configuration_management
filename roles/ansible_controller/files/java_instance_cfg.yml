@@ -10,7 +10,6 @@
     - name: Setting up Java frontend hostname
       ansible.builtin.hostname:
         name: "frontend"
-      changed_when: false
 
     - name: Updating Java server for Debian/Ubuntu systems at {{ inventory_hostname }}
       ansible.builtin.apt:

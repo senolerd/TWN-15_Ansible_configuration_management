@@ -10,7 +10,6 @@
     - name: Setting up MariaDB hostname
       ansible.builtin.hostname:
         name: "db"
-      changed_when: false
 
     - name: Update repository cache on Debian/Ubuntu systems on MariaDB
       ansible.builtin.apt:

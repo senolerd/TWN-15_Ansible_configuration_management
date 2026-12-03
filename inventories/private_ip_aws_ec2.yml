@@ -9,7 +9,7 @@ filters:
 hostnames:
   - private-ip-address
 
-# grouping with ec2 tags of {project-name}{separator}{infra_role} pattern 
+# grouping with ec2 tags of {project-name}{separator}{infra_role} pattern
 # expected output is like;
 #
 # @all:

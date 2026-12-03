@@ -17,6 +17,6 @@ filters:
 #   |  |--1.2.3.4
 
 keyed_groups:
-  - key: ec2_tags.project ~ '_' ~ ec2_tags.infra_role 
+  - key: ec2_tags.project ~ '_' ~ ec2_tags.infra_role
     prefix: ec2_tags
     separator: "_"
