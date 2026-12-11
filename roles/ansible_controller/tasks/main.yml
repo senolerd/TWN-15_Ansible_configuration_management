@@ -82,8 +82,7 @@
       db_user_pw: "{{ vault_db_user_password }}"
   no_log: true
 
-############ MariaDB SQL server
-############ Provisioning EC2 instance for MariaDB SQL server
+############ Provisioning and Configuring EC2 instances for Frontend and MariaDB SQL server
 - name: Nested runs on the controller ({{ project_name }})
   block:
     - name: Provision EC2 instance for MariaDB server ({{ project_name }})
@@ -93,7 +92,7 @@
       register: ansible_controller_nested_reg
       changed_when: ansible_controller_nested_reg.stdout is search('changed=[1-9]')
 
-    - name: Preparing MariaDB Server ({{ project_name }})
+    - name: Configure MariaDB Server ({{ project_name }})
       ansible.builtin.command: ansible-playbook mariadb_instance_cfg.yml
       args:
         chdir: ~/
@@ -107,7 +106,7 @@
       register: ansible_controller_nested_reg
       changed_when: ansible_controller_nested_reg.stdout is search('changed=[1-9]')
 
-    - name: Preparing Java Server (runs on remote Ansible Controller) ({{ project_name }})
+    - name: Configure Java Server (runs on remote Ansible Controller) ({{ project_name }})
       ansible.builtin.command: ansible-playbook java_instance_cfg.yml
       args:
         chdir: ~/
